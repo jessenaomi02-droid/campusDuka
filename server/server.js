@@ -5,6 +5,7 @@ const db = require("./db");
 const app = express();
 const cloudinary = require("cloudinary").v2;
 const multer = require("multer");
+const crypto = require("crypto");
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -28,6 +29,102 @@ const CONSUMER_SECRET = cleanEnv(process.env.CONSUMER_SECRET);
 const BUSINESS_SHORTCODE = cleanEnv(process.env.BUSINESS_SHORTCODE);
 const TILL_NUMBER = cleanEnv(process.env.TILL_NUMBER);
 const PASSKEY = cleanEnv(process.env.PASSKEY);
+
+/* ---------- MONEY RULES ---------- */
+// CampusDuka keeps 15% of every sale; the seller keeps the other 85%.
+const COMMISSION_RATE = 0.15;
+
+// Seller subscription prices in KES. The server always uses these, so a
+// wrong amount sent by the subscription page can never change what is charged.
+const PLAN_PRICES = { copper: 500, bronze: 1500, gold: 2500 };
+
+// Where receipts can be opened from (used to build receipt links)
+const API_PUBLIC_URL = process.env.PUBLIC_URL || "https://campusduka-api.onrender.com";
+
+/* ---------- RECEIPTS ---------- */
+function makeReceiptToken() {
+  return crypto.randomBytes(12).toString("hex");
+}
+
+// Reads the M-Pesa receipt code out of a successful STK callback
+function readCallbackDetails(callback) {
+  const items = (callback && callback.CallbackMetadata && Array.isArray(callback.CallbackMetadata.Item))
+    ? callback.CallbackMetadata.Item
+    : [];
+  const get = name => {
+    const item = items.find(i => i.Name === name);
+    return item ? item.Value : null;
+  };
+  return {
+    receipt: get("MpesaReceiptNumber") ? String(get("MpesaReceiptNumber")) : null,
+    amount: get("Amount"),
+    phone: get("PhoneNumber")
+  };
+}
+
+function escHtml(v) {
+  return String(v == null ? "" : v)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function maskPhone(p) {
+  const d = String(p || "").replace(/\s+/g, "");
+  return d.length >= 7 ? d.slice(0, 4) + "***" + d.slice(-3) : d;
+}
+
+function formatKes(n) {
+  return "KES " + Number(n || 0).toLocaleString("en-KE");
+}
+
+function nairobiTime(d) {
+  return d ? new Date(d).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }) : "";
+}
+
+// A printable receipt page. r = { heading, number, mpesa, date, rows: [[label, value]], lines: [{label, sub, amount}], total }
+function receiptPage(r) {
+  const info = r.rows.filter(x => x[1]).map(x =>
+    `<tr><td class="k">${escHtml(x[0])}</td><td class="v">${escHtml(x[1])}</td></tr>`).join("");
+  const lines = r.lines.map(l =>
+    `<tr><td>${escHtml(l.label)}${l.sub ? `<div class="sub">${escHtml(l.sub)}</div>` : ""}</td><td class="amt">${formatKes(l.amount)}</td></tr>`).join("");
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>${escHtml(r.heading)} ${escHtml(r.number)} | CampusDuka</title>
+<style>
+*{box-sizing:border-box;font-family:Arial,Helvetica,sans-serif}
+body{margin:0;background:#f1f5f9;color:#1f2d3d;padding:24px 12px}
+.card{max-width:460px;margin:0 auto;background:#fff;border-radius:14px;box-shadow:0 8px 24px rgba(15,23,42,.1);overflow:hidden}
+.top{background:#164e63;color:#fff;padding:20px 24px;text-align:center}
+.top h1{margin:0;font-size:22px}.top p{margin:4px 0 0;font-size:13px;opacity:.85}
+.paid{display:inline-block;margin-top:10px;background:#16a34a;color:#fff;font-weight:700;font-size:12px;padding:4px 12px;border-radius:99px}
+.body{padding:20px 24px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td{padding:8px 0;vertical-align:top}
+.k{color:#64748b;width:42%}.v{font-weight:600;text-align:right}
+.items{margin-top:14px;border-top:1px dashed #cbd5e1;padding-top:6px}
+.items td{border-bottom:1px solid #f1f5f9}
+.sub{font-size:12px;color:#64748b;margin-top:2px}.amt{text-align:right;white-space:nowrap;font-weight:600}
+.total td{font-size:17px;font-weight:800;border-top:2px solid #1f2d3d;border-bottom:0;padding-top:12px}
+.foot{padding:0 24px 22px;text-align:center;font-size:12px;color:#94a3b8}
+button{margin:0 24px 22px;width:calc(100% - 48px);padding:12px;border:0;border-radius:10px;background:#164e63;color:#fff;font-weight:700;font-size:14px;cursor:pointer}
+@media print{body{background:#fff;padding:0}.card{box-shadow:none}button{display:none}}
+</style></head><body>
+<div class="card">
+  <div class="top"><h1>CampusDuka</h1><p>${escHtml(r.heading)}</p><span class="paid">PAID</span></div>
+  <div class="body">
+    <table>
+      <tr><td class="k">Receipt no.</td><td class="v">${escHtml(r.number)}</td></tr>
+      ${r.mpesa ? `<tr><td class="k">M-Pesa code</td><td class="v">${escHtml(r.mpesa)}</td></tr>` : ""}
+      <tr><td class="k">Date</td><td class="v">${escHtml(nairobiTime(r.date))}</td></tr>
+      ${info}
+    </table>
+    <table class="items">${lines}<tr class="total"><td>Total paid</td><td class="amt">${formatKes(r.total)}</td></tr></table>
+  </div>
+  <button onclick="window.print()">Print / Save as PDF</button>
+  <div class="foot">Thank you for using CampusDuka. Keep this receipt for your records.</div>
+</div></body></html>`;
+}
 
 // Daraja wants the phone as 2547XXXXXXXX / 2541XXXXXXXX (digits only)
 function formatPhone(phone) {
@@ -687,9 +784,9 @@ app.post("/create-order", async (req, res) => {
   try {
     const { buyer_name, buyer_phone, buyer_email, delivery_location, seller_id, product_id, amount } = req.body;
     
-    // Compute splitting fractions (10% commission fee)
+    // Compute splitting fractions (15% commission fee)
     const rawAmt = parseFloat(amount);
-    const commSplit = rawAmt * 0.10;
+    const commSplit = rawAmt * COMMISSION_RATE;
     const finalPayout = rawAmt - commSplit;
     const cleanEmail = buyer_email ? String(buyer_email).trim().toLowerCase() : null;
 
@@ -733,6 +830,7 @@ app.get("/mpesa-token", async (req, res) => {
 
 /* STK PUSH (ROBUSTLY PARSE INCOMING DATA KEYS AND ENFORCED STRICT TYPING) */
 app.post("/stkpush", async (req, res) => {
+  let createdOrderIds = [];
   try {
     const { fullname, phone, email, location, cart, amount } = req.body;
     
@@ -805,7 +903,7 @@ app.post("/stkpush", async (req, res) => {
     const orderIds = [];
     for (let idx = 0; idx < resolvedItems.length; idx++) {
       const rowAmt = Math.round(itemTotals[idx] + (idx === feeIndex ? deliveryFee : 0));
-      const commSplit = rowAmt * 0.10;
+      const commSplit = rowAmt * COMMISSION_RATE;
       const finalPayout = rowAmt - commSplit;
       const orderResult = await db.query(
         `
@@ -822,7 +920,12 @@ app.post("/stkpush", async (req, res) => {
     // The first order id is what the waiting page tracks; the callback
     // receives all of them so every row is marked paid/failed together.
     const orderId = orderIds[0];
+    createdOrderIds = orderIds;
     console.log("Orders Created:", orderIds.join(","));
+
+    // All items of this one payment share a group, so the admin page and the
+    // receipt treat them as a single payment.
+    await db.query(`UPDATE orders SET payment_group=$1 WHERE id = ANY($2::int[])`, [orderId, orderIds]);
 
     const auth = Buffer.from(`${CONSUMER_KEY}:${CONSUMER_SECRET}`).toString("base64");
     const tokenResponse = await axios.get(
@@ -855,6 +958,11 @@ app.post("/stkpush", async (req, res) => {
       { headers: { Authorization: `Bearer ${token}` } }
     );
 
+    await db.query(
+      `UPDATE orders SET checkout_request_id=$1 WHERE id = ANY($2::int[])`,
+      [response.data.CheckoutRequestID, orderIds]
+    );
+
     res.json({
       orderId,
       ResponseCode: response.data.ResponseCode,
@@ -863,6 +971,13 @@ app.post("/stkpush", async (req, res) => {
       CheckoutRequestID: response.data.CheckoutRequestID
     });
   } catch (err) {
+    // The payment prompt never reached the customer, so none of these orders count
+    if (createdOrderIds.length > 0) {
+      await db.query(
+        `UPDATE orders SET payment_status='failed', failure_reason=$2 WHERE id = ANY($1::int[]) AND payment_status <> 'paid'`,
+        [createdOrderIds, "Payment request could not be sent"]
+      ).catch(() => {});
+    }
     console.error("STK Push Failure context:", err.response ? err.response.data : err.message);
     res.status(500).json({
       success: false,
@@ -872,39 +987,51 @@ app.post("/stkpush", async (req, res) => {
   }
 });
 
-/* SECURE MPESA CALLBACK */
+/* SECURE MPESA CALLBACK
+   Only a successful M-Pesa result marks an order as paid (and saves the real
+   M-Pesa code). A cancelled, timed-out or failed prompt marks it failed, and
+   failed orders are never counted anywhere. */
 app.post("/mpesa-callback", async (req, res) => {
   console.log("CALLBACK RECEIVED");
-  const callback = req.body.Body.stkCallback;
-  const { orderId } = req.query; // Capturing from the dynamic query string URL parameter
+  try {
+    const callback = req.body.Body.stkCallback;
+    const { orderId } = req.query; // Capturing from the dynamic query string URL parameter
 
-  if (!orderId) {
-    console.log("Warning: Callback received with no associated orderId URL param!");
-    return res.status(400).json({ error: "Missing orderId" });
+    if (!orderId) {
+      console.log("Warning: Callback received with no associated orderId URL param!");
+      return res.status(400).json({ error: "Missing orderId" });
+    }
+
+    // orderId can be one id or several, e.g. "12,13" when a product and an
+    // event were paid for together
+    const orderIdList = String(orderId).split(",").map(n => parseInt(n, 10)).filter(Number.isInteger);
+
+    if (callback.ResultCode === 0) {
+      const details = readCallbackDetails(callback);
+      await db.query(
+        `UPDATE orders
+         SET payment_status='paid', mpesa_receipt=$2, paid_at=NOW(), receipt_token=$3, failure_reason=NULL
+         WHERE id = ANY($1::int[]) AND payment_status <> 'paid'`,
+        [orderIdList, details.receipt, makeReceiptToken()]
+      );
+      console.log(`Orders ${orderIdList.join(",")} marked as PAID (M-Pesa ${details.receipt})`);
+    } else {
+      await db.query(
+        `UPDATE orders SET payment_status='failed', failure_reason=$2
+         WHERE id = ANY($1::int[]) AND payment_status <> 'paid'`,
+        [orderIdList, String(callback.ResultDesc || "Payment not completed").substring(0, 200)]
+      );
+      console.log(`Orders ${orderIdList.join(",")} marked as FAILED (${callback.ResultCode})`);
+    }
+
+    res.status(200).json({
+      ResultCode: 0,
+      ResultDesc: "Accepted"
+    });
+  } catch (err) {
+    console.error("Callback error:", err.message);
+    res.status(500).json({ error: err.message });
   }
-
-  // orderId can be one id or several, e.g. "12,13" when a product and an
-  // event were paid for together
-  const orderIdList = String(orderId).split(",").map(n => parseInt(n, 10)).filter(Number.isInteger);
-
-  if (callback.ResultCode === 0) {
-    await db.query(
-      `UPDATE orders SET payment_status='paid' WHERE id = ANY($1::int[])`,
-      [orderIdList]
-    );
-    console.log(`Orders ${orderIdList.join(",")} marked as PAID`);
-  } else {
-    await db.query(
-      `UPDATE orders SET payment_status='failed' WHERE id = ANY($1::int[])`,
-      [orderIdList]
-    );
-    console.log(`Orders ${orderIdList.join(",")} marked as FAILED`);
-  }
-
-  res.status(200).json({
-    ResultCode: 0,
-    ResultDesc: "Accepted"
-  });
 });
 
 app.get("/orders", async (req, res) => {
@@ -1166,10 +1293,10 @@ app.get("/add-featured", async (req, res) => {
 /* SUBMIT FEEDBACK */
 app.post("/feedback", async (req, res) => {
   try {
-    const { user_type, name, email, message } = req.body;
+    const { user_type, name, email, message, phone, topic } = req.body;
     await db.query(
-      `INSERT INTO feedback (user_type, name, email, message) VALUES ($1, $2, $3, $4)`,
-      [user_type, name, email, message]
+      `INSERT INTO feedback (user_type, name, email, message, phone, topic) VALUES ($1, $2, $3, $4, $5, $6)`,
+      [user_type, name, email, message, phone || null, topic || null]
     );
     res.json({ success: true, message: "Thank you for your feedback!" });
   } catch (err) {
@@ -1249,8 +1376,18 @@ app.put("/feature-product/:id", async (req, res) => {
 /* STK PUSH SUBSCRIPTION */
 app.post("/stkpush-subscription", async (req, res) => {
   try {
-    const { seller_id, phone, plan, amount } = req.body;
+    const { seller_id, phone, plan } = req.body;
     const formattedPhone = formatPhone(phone);
+
+    // The price comes from the server, never from the page
+    const planKey = String(plan || "").trim().toLowerCase();
+    const price = PLAN_PRICES[planKey];
+    if (!price) {
+      return res.status(400).json({
+        success: false,
+        error: "Unknown plan. Choose copper, bronze or gold."
+      });
+    }
 
     if (!BUSINESS_SHORTCODE || !TILL_NUMBER || !PASSKEY || !CONSUMER_KEY || !CONSUMER_SECRET) {
       return res.status(500).json({
@@ -1271,11 +1408,11 @@ app.post("/stkpush-subscription", async (req, res) => {
 
     const payment = await db.query(
       `
-      INSERT INTO subscription_payments (seller_id, plan, amount, checkout_request_id, status)
-      VALUES ($1, $2, $3, 'pending', 'pending')
+      INSERT INTO subscription_payments (seller_id, plan, amount, checkout_request_id, status, phone)
+      VALUES ($1, $2, $3, 'pending', 'pending', $4)
       RETURNING id
       `,
-      [seller_id, plan, amount]
+      [seller_id, planKey, price, formattedPhone]
     );
 
     const response = await axios.post(
@@ -1285,7 +1422,7 @@ app.post("/stkpush-subscription", async (req, res) => {
         Password: password,
         Timestamp: timestamp,
         TransactionType: "CustomerBuyGoodsOnline",
-        Amount: Math.round(parseFloat(amount)),
+        Amount: price,
         PartyA: formattedPhone,
         PartyB: TILL_NUMBER,
         PhoneNumber: formattedPhone,
@@ -1341,18 +1478,19 @@ app.get("/create-subscription-payments", async (req, res) => {
 app.post("/subscription-callback", async (req, res) => {
   try {
     console.log("SUBSCRIPTION CALLBACK RECEIVED");
-    console.log(JSON.stringify(req.body, null, 2));
 
     const callback = req.body.Body.stkCallback;
     const checkoutRequestID = callback.CheckoutRequestID;
 
-    if (callback.ResultCode === 0) {
-      const payment = await db.query(
-        `SELECT * FROM subscription_payments WHERE checkout_request_id=$1`,
-        [checkoutRequestID]
-      );
+    const payment = await db.query(
+      `SELECT * FROM subscription_payments WHERE checkout_request_id=$1`,
+      [checkoutRequestID]
+    );
 
-      if (payment.rows.length > 0) {
+    if (payment.rows.length > 0 && payment.rows[0].status !== "paid") {
+      if (callback.ResultCode === 0) {
+        // Real payment received: save the M-Pesa code and upgrade the seller
+        const details = readCallbackDetails(callback);
         const seller_id = payment.rows[0].seller_id;
         const plan = payment.rows[0].plan;
         let expiry = new Date();
@@ -1364,10 +1502,18 @@ app.post("/subscription-callback", async (req, res) => {
         );
 
         await db.query(
-          `UPDATE subscription_payments SET status='paid' WHERE checkout_request_id=$1`,
-          [checkoutRequestID]
+          `UPDATE subscription_payments
+           SET status='paid', mpesa_receipt=$2, paid_at=NOW(), receipt_token=$3
+           WHERE checkout_request_id=$1`,
+          [checkoutRequestID, details.receipt, makeReceiptToken()]
         );
         console.log("Seller upgraded.");
+      } else {
+        // Cancelled or failed: never counted
+        await db.query(
+          `UPDATE subscription_payments SET status='failed', failure_reason=$2 WHERE checkout_request_id=$1`,
+          [checkoutRequestID, String(callback.ResultDesc || "Payment not completed").substring(0, 200)]
+        );
       }
     }
 
@@ -1387,7 +1533,7 @@ app.post("/subscription-callback", async (req, res) => {
 app.get("/subscription-status/:checkoutId", async (req, res) => {
   try {
     const payment = await db.query(
-      `SELECT status FROM subscription_payments WHERE checkout_request_id=$1`,
+      `SELECT status, mpesa_receipt, receipt_token FROM subscription_payments WHERE checkout_request_id=$1`,
       [req.params.checkoutId]
     );
     if (payment.rows.length === 0) {
@@ -1396,9 +1542,12 @@ app.get("/subscription-status/:checkoutId", async (req, res) => {
         status: "not_found"
       });
     }
+    const row = payment.rows[0];
     res.json({
       success: true,
-      status: payment.rows[0].status
+      status: row.status,
+      mpesa_receipt: row.mpesa_receipt || null,
+      receipt_url: (row.status === "paid" && row.receipt_token) ? `${API_PUBLIC_URL}/receipt/${row.receipt_token}` : null
     });
   } catch (err) {
     res.status(500).json({
@@ -1647,6 +1796,7 @@ app.get("/admin/revenue-summary", async (req, res) => {
         COALESCE(SUM(CASE WHEN o.payout_status = 'pending' THEN o.seller_payout ELSE 0 END), 0) AS payouts_owed
       FROM orders o
       LEFT JOIN products p ON o.product_id = p.id
+      WHERE o.payment_status = 'paid'
     `);
 
     // Subscription revenue: only what has actually been paid, from the real
@@ -1670,6 +1820,372 @@ app.get("/admin/revenue-summary", async (req, res) => {
     res.status(500).json({ success: false, error: err.message });
   }
 });
+
+/* =====================================================================
+   PAYMENTS, RECEIPTS AND SELLER PAYOUTS
+   Everything here counts REAL payments only: an order or subscription is
+   counted when M-Pesa confirmed the payment. Cancelled, timed-out and failed
+   requests are never included.
+   ===================================================================== */
+
+/* Admin: every real payment, purchases and subscriptions together */
+app.get("/admin/payments", async (req, res) => {
+  try {
+    const orders = await db.query(`
+      SELECT o.id, o.payment_group, o.buyer_name, o.buyer_phone, o.buyer_email, o.amount,
+             o.mpesa_receipt, o.paid_at, o.created_at, o.receipt_token, p.name AS product_name
+      FROM orders o
+      LEFT JOIN products p ON o.product_id = p.id
+      WHERE o.payment_status = 'paid'
+      ORDER BY o.id DESC
+    `);
+
+    // items paid together in one M-Pesa payment are one row
+    const groups = {};
+    const ordered = [];
+    orders.rows.forEach(o => {
+      const key = o.payment_group != null ? "g" + o.payment_group : "o" + o.id;
+      if (!groups[key]) {
+        groups[key] = {
+          kind: "purchase",
+          date: o.paid_at || o.created_at,
+          paid_by: o.buyer_name || "Buyer",
+          contact: o.buyer_phone || o.buyer_email || "",
+          items: [],
+          amount: 0,
+          mpesa_receipt: o.mpesa_receipt || null,
+          receipt_token: o.receipt_token || null
+        };
+        ordered.push(groups[key]);
+      }
+      groups[key].items.push(o.product_name || "Item");
+      groups[key].amount += Number(o.amount || 0);
+    });
+
+    const subs = await db.query(`
+      SELECT sp.*, s.name AS seller_name, s.phone AS seller_phone, s.email AS seller_email
+      FROM subscription_payments sp
+      LEFT JOIN sellers s ON sp.seller_id = s.id
+      WHERE sp.status = 'paid'
+      ORDER BY sp.id DESC
+    `);
+
+    const payments = ordered.map(g => ({
+      kind: "purchase",
+      date: g.date,
+      paid_by: g.paid_by,
+      contact: g.contact,
+      description: g.items.join(", "),
+      amount: g.amount,
+      mpesa_receipt: g.mpesa_receipt,
+      receipt_url: g.receipt_token ? `${API_PUBLIC_URL}/receipt/${g.receipt_token}` : null
+    })).concat(subs.rows.map(r => ({
+      kind: "subscription",
+      date: r.paid_at || r.created_at,
+      paid_by: r.seller_name || ("Seller #" + r.seller_id),
+      contact: r.seller_phone || r.phone || r.seller_email || "",
+      description: String(r.plan || "") + " plan",
+      amount: Number(r.amount || 0),
+      mpesa_receipt: r.mpesa_receipt || null,
+      receipt_url: r.receipt_token ? `${API_PUBLIC_URL}/receipt/${r.receipt_token}` : null
+    })));
+
+    payments.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+    const purchasesTotal = payments.filter(p => p.kind === "purchase").reduce((n, p) => n + p.amount, 0);
+    const subscriptionsTotal = payments.filter(p => p.kind === "subscription").reduce((n, p) => n + p.amount, 0);
+
+    res.json({
+      success: true,
+      total_received: purchasesTotal + subscriptionsTotal,
+      purchases_total: purchasesTotal,
+      subscriptions_total: subscriptionsTotal,
+      payments
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/* A buyer's page can ask whether an order is paid and get its receipt link */
+app.get("/order-receipt/:orderId", async (req, res) => {
+  try {
+    const result = await db.query(
+      `SELECT payment_status, mpesa_receipt, receipt_token FROM orders WHERE id=$1`,
+      [req.params.orderId]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, message: "Order not found" });
+    }
+    const row = result.rows[0];
+    res.json({
+      success: true,
+      status: row.payment_status,
+      paid: row.payment_status === "paid",
+      mpesa_receipt: row.mpesa_receipt || null,
+      receipt_url: (row.payment_status === "paid" && row.receipt_token) ? `${API_PUBLIC_URL}/receipt/${row.receipt_token}` : null
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/* The receipt itself: a printable page, opened with the private receipt link */
+app.get("/receipt/:token", async (req, res) => {
+  try {
+    const token = String(req.params.token || "");
+
+    const purchase = await db.query(`
+      SELECT o.*, p.name AS product_name, s.name AS seller_name
+      FROM orders o
+      LEFT JOIN products p ON o.product_id = p.id
+      LEFT JOIN sellers s ON o.seller_id = s.id
+      WHERE o.receipt_token = $1 AND o.payment_status = 'paid'
+      ORDER BY o.id
+    `, [token]);
+
+    if (purchase.rows.length > 0) {
+      const rows = purchase.rows;
+      const first = rows[0];
+      return res.send(receiptPage({
+        heading: "Payment receipt",
+        number: "CD-" + String(first.id).padStart(6, "0"),
+        mpesa: first.mpesa_receipt,
+        date: first.paid_at || first.created_at,
+        rows: [
+          ["Paid by", first.buyer_name],
+          ["Phone", maskPhone(first.buyer_phone)],
+          ["Delivery location", first.delivery_location]
+        ],
+        lines: rows.map(o => ({
+          label: o.product_name || "Item",
+          sub: o.seller_name ? "Sold by " + o.seller_name : "",
+          amount: o.amount
+        })),
+        total: rows.reduce((n, o) => n + Number(o.amount || 0), 0)
+      }));
+    }
+
+    const subscription = await db.query(`
+      SELECT sp.*, s.name AS seller_name
+      FROM subscription_payments sp
+      LEFT JOIN sellers s ON sp.seller_id = s.id
+      WHERE sp.receipt_token = $1 AND sp.status = 'paid'
+    `, [token]);
+
+    if (subscription.rows.length > 0) {
+      const r = subscription.rows[0];
+      const planName = String(r.plan || "").charAt(0).toUpperCase() + String(r.plan || "").slice(1);
+      return res.send(receiptPage({
+        heading: "Subscription receipt",
+        number: "CDS-" + String(r.id).padStart(6, "0"),
+        mpesa: r.mpesa_receipt,
+        date: r.paid_at || r.created_at,
+        rows: [
+          ["Seller", r.seller_name],
+          ["Phone", maskPhone(r.phone)]
+        ],
+        lines: [{ label: planName + " plan (30 days)", sub: "", amount: r.amount }],
+        total: r.amount
+      }));
+    }
+
+    res.status(404).send("<p style='font-family:Arial;padding:24px'>Receipt not found.</p>");
+  } catch (err) {
+    res.status(500).send("<p style='font-family:Arial;padding:24px'>Could not load this receipt.</p>");
+  }
+});
+
+/* Admin: what each seller is owed. Only PAID orders that have not been
+   transferred yet count, less any featured-listing fees still owed. */
+app.get("/admin/seller-balances", async (req, res) => {
+  try {
+    const sellers = await db.query(`SELECT id, name, email, phone FROM sellers ORDER BY id DESC`);
+    const pending = await db.query(`
+      SELECT seller_id, COUNT(*)::int AS pending_orders, COALESCE(SUM(seller_payout), 0) AS pending_gross
+      FROM orders
+      WHERE payment_status = 'paid' AND payout_status = 'pending'
+      GROUP BY seller_id
+    `);
+    const fees = await db.query(`SELECT seller_id, COALESCE(SUM(ad_charge), 0) AS fees FROM products GROUP BY seller_id`);
+    const done = await db.query(`
+      SELECT seller_id, COALESCE(SUM(featured_deduction), 0) AS deducted, COALESCE(SUM(net_amount), 0) AS sent
+      FROM seller_transfers GROUP BY seller_id
+    `);
+
+    const byId = (rows) => { const m = {}; rows.forEach(r => { m[String(r.seller_id)] = r; }); return m; };
+    const pendingMap = byId(pending.rows), feeMap = byId(fees.rows), doneMap = byId(done.rows);
+
+    const list = sellers.rows.map(s => {
+      const pend = pendingMap[String(s.id)] || {};
+      const pendingGross = parseFloat(pend.pending_gross || 0);
+      const feesTotal = parseFloat((feeMap[String(s.id)] || {}).fees || 0);
+      const dn = doneMap[String(s.id)] || {};
+      const outstanding = Math.max(0, feesTotal - parseFloat(dn.deducted || 0));
+      const deduction = Math.min(outstanding, pendingGross);
+      return {
+        id: s.id,
+        name: s.name,
+        email: s.email,
+        phone: s.phone,
+        pending_orders: pend.pending_orders || 0,
+        pending_gross: pendingGross,
+        outstanding_fees: outstanding,
+        deduction,
+        net_to_transfer: pendingGross - deduction,
+        total_sent: parseFloat(dn.sent || 0)
+      };
+    });
+
+    const transfers = await db.query(`
+      SELECT t.*, s.name AS seller_name
+      FROM seller_transfers t
+      LEFT JOIN sellers s ON t.seller_id = s.id
+      ORDER BY t.id DESC LIMIT 100
+    `);
+
+    res.json({ success: true, sellers: list, transfers: transfers.rows });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/* Admin: record a payout to a seller's portal (marks their paid orders as paid out) */
+app.post("/admin/transfer-to-seller/:id", async (req, res) => {
+  try {
+    const sellerId = parseInt(req.params.id, 10);
+    const note = String((req.body && req.body.note) || "").substring(0, 300);
+
+    const seller = await db.query(`SELECT id, name FROM sellers WHERE id=$1`, [sellerId]);
+    if (seller.rows.length === 0) {
+      return res.status(404).json({ success: false, message: "Seller not found" });
+    }
+
+    const orders = await db.query(
+      `SELECT id, seller_payout FROM orders WHERE seller_id=$1 AND payment_status='paid' AND payout_status='pending'`,
+      [sellerId]
+    );
+    if (orders.rows.length === 0) {
+      return res.json({ success: false, message: "This seller has no paid orders waiting to be transferred." });
+    }
+
+    const gross = orders.rows.reduce((n, o) => n + parseFloat(o.seller_payout || 0), 0);
+    const feesRow = await db.query(`SELECT COALESCE(SUM(ad_charge), 0) AS fees FROM products WHERE seller_id=$1`, [sellerId]);
+    const doneRow = await db.query(`SELECT COALESCE(SUM(featured_deduction), 0) AS deducted FROM seller_transfers WHERE seller_id=$1`, [sellerId]);
+    const outstanding = Math.max(0, parseFloat(feesRow.rows[0].fees) - parseFloat(doneRow.rows[0].deducted));
+    const deduction = Math.min(outstanding, gross);
+    const net = gross - deduction;
+
+    const ids = orders.rows.map(o => o.id);
+    await db.query(`UPDATE orders SET payout_status='paid_to_seller' WHERE id = ANY($1::int[])`, [ids]);
+    await db.query(
+      `INSERT INTO seller_transfers (seller_id, orders_count, gross_amount, featured_deduction, net_amount, note)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [sellerId, ids.length, gross, deduction, net, note || null]
+    );
+
+    res.json({
+      success: true,
+      message: `Transferred ${formatKes(net)} to ${seller.rows[0].name || "the seller"}'s portal.`
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+/* One-time fix used by the amber helper button: puts the 15% split on every
+   paid order that has not been transferred to a seller yet. */
+app.get("/apply-new-commission-to-unpaid-orders", async (req, res) => {
+  try {
+    const result = await db.query(
+      `UPDATE orders
+       SET commission_amount = ROUND(amount * $1, 2), seller_payout = amount - ROUND(amount * $1, 2)
+       WHERE payout_status = 'pending'`,
+      [COMMISSION_RATE]
+    );
+    res.json({ success: true, message: `15% commission applied to ${result.rowCount} order(s) not yet transferred.` });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+/* Messages inbox: read / unread / delete */
+app.put("/mark-feedback-read/:id", async (req, res) => {
+  try {
+    const markRead = !(req.body && req.body.read === false);
+    await db.query(`UPDATE feedback SET is_read=$1 WHERE id=$2`, [markRead, req.params.id]);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.put("/mark-all-feedback-read", async (req, res) => {
+  try {
+    await db.query(`UPDATE feedback SET is_read=TRUE`);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete("/delete-feedback/:id", async (req, res) => {
+  try {
+    await db.query(`DELETE FROM feedback WHERE id=$1`, [req.params.id]);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/* Database columns and tables for payments, receipts and payouts. They are
+   created automatically on every start, so no one-time URL is needed. */
+(async () => {
+  const steps = [
+    [`CREATE TABLE IF NOT EXISTS feedback (
+        id SERIAL PRIMARY KEY, user_type VARCHAR(20), name VARCHAR(100), email VARCHAR(100),
+        message TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`, "feedback table"],
+    [`ALTER TABLE feedback
+        ADD COLUMN IF NOT EXISTS phone VARCHAR(30),
+        ADD COLUMN IF NOT EXISTS topic VARCHAR(100),
+        ADD COLUMN IF NOT EXISTS is_read BOOLEAN DEFAULT FALSE`, "feedback columns"],
+    [`ALTER TABLE orders
+        ADD COLUMN IF NOT EXISTS commission_amount NUMERIC(10,2) DEFAULT 0.00,
+        ADD COLUMN IF NOT EXISTS seller_payout NUMERIC(10,2) DEFAULT 0.00,
+        ADD COLUMN IF NOT EXISTS payout_status VARCHAR(20) DEFAULT 'pending',
+        ADD COLUMN IF NOT EXISTS payment_group INTEGER,
+        ADD COLUMN IF NOT EXISTS mpesa_receipt VARCHAR(30),
+        ADD COLUMN IF NOT EXISTS paid_at TIMESTAMP,
+        ADD COLUMN IF NOT EXISTS receipt_token VARCHAR(40),
+        ADD COLUMN IF NOT EXISTS checkout_request_id TEXT,
+        ADD COLUMN IF NOT EXISTS failure_reason TEXT`, "orders payment columns"],
+    [`CREATE TABLE IF NOT EXISTS subscription_payments(
+        id SERIAL PRIMARY KEY, seller_id INTEGER, plan VARCHAR(20), amount INTEGER,
+        checkout_request_id TEXT, status VARCHAR(20) DEFAULT 'pending',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`, "subscription_payments table"],
+    [`ALTER TABLE subscription_payments
+        ADD COLUMN IF NOT EXISTS phone VARCHAR(20),
+        ADD COLUMN IF NOT EXISTS mpesa_receipt VARCHAR(30),
+        ADD COLUMN IF NOT EXISTS paid_at TIMESTAMP,
+        ADD COLUMN IF NOT EXISTS receipt_token VARCHAR(40),
+        ADD COLUMN IF NOT EXISTS failure_reason TEXT`, "subscription payment columns"],
+    [`ALTER TABLE products
+        ADD COLUMN IF NOT EXISTS featured_days INTEGER DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS ad_charge NUMERIC(10,2) DEFAULT 0.00`, "featured fee columns"],
+    [`CREATE TABLE IF NOT EXISTS seller_transfers(
+        id SERIAL PRIMARY KEY, seller_id INTEGER, orders_count INTEGER DEFAULT 0,
+        gross_amount NUMERIC(12,2) DEFAULT 0, featured_deduction NUMERIC(12,2) DEFAULT 0,
+        net_amount NUMERIC(12,2) DEFAULT 0, note TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`, "seller_transfers table"]
+  ];
+  for (const [sql, label] of steps) {
+    try {
+      await db.query(sql);
+    } catch (err) {
+      console.log("Could not prepare " + label + ":", err.message);
+    }
+  }
+  console.log("payments, receipts and payouts are ready");
+})();
 
 /* Make sure the orders table has the buyer_email column every time the
    server starts, so saving an order can never fail because the one-time
