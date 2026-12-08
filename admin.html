@@ -154,16 +154,12 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
   #transfers-history-list td:nth-child(6)::before{content:"Sent"}
   #transfers-history-list td:nth-child(7)::before{content:"Note"}
 
-  #ad-income-list td:nth-child(1)::before{content:"Date"}
-  #ad-income-list td:nth-child(2)::before{content:"Company"}
-  #ad-income-list td:nth-child(3)::before{content:"Notes"}
-  #ad-income-list td:nth-child(4)::before{content:"Amount"}
-
-  #subscription-payments-list td:nth-child(1)::before{content:"Date"}
-  #subscription-payments-list td:nth-child(2)::before{content:"Paid by"}
-  #subscription-payments-list td:nth-child(3)::before{content:"Plan"}
-  #subscription-payments-list td:nth-child(4)::before{content:"Amount"}
-  #subscription-payments-list td:nth-child(5)::before{content:"M-Pesa code"}
+  #payments-list td:nth-child(1)::before{content:"Date"}
+  #payments-list td:nth-child(2)::before{content:"Type"}
+  #payments-list td:nth-child(3)::before{content:"Paid by"}
+  #payments-list td:nth-child(4)::before{content:"For"}
+  #payments-list td:nth-child(5)::before{content:"Amount"}
+  #payments-list td:nth-child(6)::before{content:"M-Pesa code"}
 }
 
 /* Small phones: tighter padding, hide decorative banner icons */
@@ -197,7 +193,7 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
                 </div>
                 <nav class="p-4 space-y-1">
                     <a href="#" data-section="dashboard" onclick="showSection('dashboard', event)" class="nav-link flex items-center gap-3 px-4 py-3 rounded-lg bg-indigo-600 text-white"><i class="fa-solid fa-chart-line w-4"></i> Dashboard</a>
-                    <a href="#" data-section="revenue-section" onclick="showSection('revenue-section', event)" class="nav-link flex items-center gap-3 px-4 py-3 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition"><i class="fa-solid fa-sack-dollar text-emerald-400 w-4"></i> Revenue & Earnings</a>
+                    <a href="#" data-section="payments" onclick="showSection('payments', event)" class="nav-link flex items-center gap-3 px-4 py-3 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition"><i class="fa-solid fa-receipt text-emerald-400 w-4"></i> Payments</a>
                     <a href="#" data-section="payouts" onclick="showSection('payouts', event)" class="nav-link flex items-center justify-between px-4 py-3 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white transition">
                         <span class="flex items-center gap-3"><i class="fa-solid fa-money-bill-transfer text-emerald-400 w-4"></i> Seller Payouts</span>
                         <span id="badge-payouts" class="hidden bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">0</span>
@@ -260,27 +256,6 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
                 <!-- Dashboard Section -->
                 <section id="dashboard" class="space-y-6">
 
-                    <!-- Hero: total CampusDuka earnings -->
-                    <div class="rounded-2xl p-6 md:p-8 text-white shadow-md" style="background:linear-gradient(135deg,#0f172a 0%,#0b3d91 55%,#0077ff 100%);">
-                        <div class="flex flex-wrap justify-between items-end gap-6">
-                            <div>
-                                <p class="text-sm text-blue-200 font-medium">CampusDuka total earnings</p>
-                                <h2 id="dash-total-revenue" class="text-3xl md:text-5xl font-bold mt-1">KES 0.00</h2>
-                                <p class="text-xs md:text-sm text-blue-200 mt-2 max-w-xl">15% commission on paid orders, plus subscriptions, featured-listing fees and ad income.</p>
-                            </div>
-                            <div class="grid grid-cols-2 gap-3 w-full sm:w-auto">
-                                <div class="bg-white/10 rounded-xl px-4 py-3">
-                                    <p class="text-blue-200 text-xs">Sales through the site</p>
-                                    <p id="dash-gross-sales" class="font-bold text-base md:text-lg">KES 0.00</p>
-                                </div>
-                                <div class="bg-white/10 rounded-xl px-4 py-3">
-                                    <p class="text-blue-200 text-xs">Owed to sellers</p>
-                                    <p id="dash-owed" class="font-bold text-base md:text-lg">KES 0.00</p>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
                     <!-- Needs attention -->
                     <div>
                         <h3 class="text-sm font-bold text-slate-500 mb-3">Needs your attention</h3>
@@ -300,7 +275,7 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
                         <div class="stat-card flex items-center gap-4">
                             <div class="p-4 bg-green-50 text-green-600 rounded-lg text-2xl"><i class="fa-solid fa-money-bill-wave"></i></div>
                             <div>
-                                <p class="text-gray-500 text-sm font-medium">Total Orders</p>
+                                <p class="text-gray-500 text-sm font-medium">Paid Orders</p>
                                 <h3 id="stat-orders" class="text-2xl font-bold text-gray-800">0</h3>
                             </div>
                         </div>
@@ -320,24 +295,6 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
                         </div>
                     </div>
 
-                    <!-- Where earnings come from + last 6 months -->
-                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
-                        <div class="stat-card">
-                            <h3 class="font-bold text-gray-800 mb-1">Where your earnings come from</h3>
-                            <p class="text-xs text-gray-400 mb-4">Share of total earnings</p>
-                            <div id="mix-bar" class="mix-bar"></div>
-                            <div id="mix-legend" class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 mt-5 text-sm">
-                                <p class="text-xs text-gray-400 italic">No earnings recorded yet.</p>
-                            </div>
-                        </div>
-                        <div class="stat-card">
-                            <h3 class="font-bold text-gray-800 mb-1">Commission earned, last 6 months</h3>
-                            <p class="text-xs text-gray-400 mb-4">From paid orders only</p>
-                            <div id="monthly-chart" class="flex items-end gap-2 sm:gap-3">
-                            </div>
-                        </div>
-                    </div>
-
                     <details class="stat-card">
                         <summary class="cursor-pointer font-bold text-gray-800"><i class="fa-solid fa-screwdriver-wrench text-indigo-500 mr-2"></i>Database Setup Helpers</summary>
                         <div class="flex flex-wrap gap-3 mt-4">
@@ -353,80 +310,45 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
                             <button onclick="runDbHelper('/create-ads')" class="bg-purple-50 hover:bg-purple-100 text-purple-700 text-xs font-semibold px-4 py-2 rounded-lg transition">Create Ads Table</button>
                             <button onclick="confirmRecalcCommission()" class="bg-amber-50 hover:bg-amber-100 text-amber-700 text-xs font-semibold px-4 py-2 rounded-lg transition">Apply 15% to orders not yet transferred</button>
                         </div>
-                        <p class="text-xs text-gray-400 mt-3">First time setting this up? Click the two purple buttons once each — they create the tables the Featured Requests and Homepage Ads sections need. The amber button is a one-time fix: orders saved before the switch to 15% still carry the old 10% split, and it brings them in line. Orders already transferred to sellers are never changed.</p>
+                        <p class="text-xs text-gray-400 mt-3">First time setting this up? Click the two purple buttons once each — they create the tables the Featured Requests and Homepage Ads sections need. The amber button is a one-time fix: orders saved before the switch to 15% still carry the old split, and it brings them in line. Orders already transferred to sellers are never changed.</p>
                     </details>
                 </section>
 
-                <!-- REVENUE & EARNINGS SECTION -->
-                <section id="revenue-section" class="hidden space-y-6">
+                <!-- PAYMENTS SECTION -->
+                <section id="payments" class="hidden space-y-6">
                     <div class="text-white p-6 rounded-2xl shadow-md flex justify-between items-center gap-4" style="background:linear-gradient(135deg,#0f172a 0%,#0b3d91 60%,#0077ff 100%);">
                         <div>
-                            <h2 class="text-xl md:text-2xl font-bold">Revenue & Earnings</h2>
-                            <p class="text-sm text-blue-200 mt-1">Only paid orders are counted. Commission is 15% of every sale.</p>
-                            <p id="rev-total" class="text-3xl md:text-4xl font-bold mt-3">KES 0.00</p>
-                            <p class="text-xs text-blue-200">Total CampusDuka earnings</p>
+                            <h2 class="text-xl font-bold">Payments</h2>
+                            <p class="text-sm text-blue-200 mt-1">Every payment M-Pesa has confirmed, for purchases and for seller subscriptions. Cancelled, timed-out and failed payments are never listed or counted.</p>
                         </div>
-                        <i class="fa-solid fa-coins text-5xl text-blue-200 opacity-80"></i>
+                        <i class="fa-solid fa-receipt text-4xl text-blue-200"></i>
                     </div>
 
-                    <div>
-                        <h3 class="text-sm font-bold text-slate-500 mb-3">Money from sales</h3>
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
-                            <div class="stream-card">
-                                <p class="text-gray-500 text-xs font-semibold"><i class="fa-solid fa-bag-shopping text-indigo-500 mr-1"></i> Products</p>
-                                <h3 id="rev-products-commission" class="text-2xl font-bold text-emerald-600 mt-2">KES 0.00</h3>
-                                <p class="text-xs text-gray-400 mt-1">Our commission</p>
-                                <p class="text-xs text-gray-500 mt-3 pt-3 border-t border-gray-100">Customers paid <strong id="rev-products-gross" class="text-gray-800">KES 0.00</strong></p>
-                            </div>
-                            <div class="stream-card" style="border-top-color:#f59e0b;">
-                                <p class="text-gray-500 text-xs font-semibold"><i class="fa-solid fa-burger text-amber-500 mr-1"></i> Food</p>
-                                <h3 id="rev-food-commission" class="text-2xl font-bold text-emerald-600 mt-2">KES 0.00</h3>
-                                <p class="text-xs text-gray-400 mt-1">Our commission</p>
-                                <p class="text-xs text-gray-500 mt-3 pt-3 border-t border-gray-100">Customers paid <strong id="rev-food-gross" class="text-gray-800">KES 0.00</strong></p>
-                            </div>
-                            <div class="stream-card" style="border-top-color:#7c3aed;">
-                                <p class="text-gray-500 text-xs font-semibold"><i class="fa-solid fa-ticket text-purple-500 mr-1"></i> Events</p>
-                                <h3 id="rev-events-commission" class="text-2xl font-bold text-emerald-600 mt-2">KES 0.00</h3>
-                                <p class="text-xs text-gray-400 mt-1">Our commission</p>
-                                <p class="text-xs text-gray-500 mt-3 pt-3 border-t border-gray-100">Customers paid <strong id="rev-events-gross" class="text-gray-800">KES 0.00</strong></p>
-                            </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 md:gap-6">
+                        <div class="stat-card">
+                            <p class="text-gray-500 text-xs font-semibold">Total received</p>
+                            <h3 id="payments-total-label" class="text-2xl font-bold text-gray-800 mt-2">KES 0.00</h3>
+                            <p id="payments-count-label" class="text-xs text-gray-400 mt-1">0 payments</p>
+                        </div>
+                        <div class="stat-card">
+                            <p class="text-gray-500 text-xs font-semibold"><i class="fa-solid fa-bag-shopping text-indigo-500 mr-1"></i> From purchases</p>
+                            <h3 id="payments-purchases-label" class="text-2xl font-bold text-gray-800 mt-2">KES 0.00</h3>
+                        </div>
+                        <div class="stat-card">
+                            <p class="text-gray-500 text-xs font-semibold"><i class="fa-solid fa-crown text-green-600 mr-1"></i> From subscriptions</p>
+                            <h3 id="payments-subscriptions-label" class="text-2xl font-bold text-gray-800 mt-2">KES 0.00</h3>
                         </div>
                     </div>
 
-                    <div>
-                        <h3 class="text-sm font-bold text-slate-500 mb-3">Other income</h3>
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
-                            <div class="stream-card" style="border-top-color:#16a34a;">
-                                <p class="text-gray-500 text-xs font-semibold"><i class="fa-solid fa-crown text-green-600 mr-1"></i> Seller subscriptions</p>
-                                <h3 id="rev-subscriptions" class="text-2xl font-bold text-gray-800 mt-2">KES 0.00</h3>
-                                <p class="text-xs text-gray-400 mt-1">Paid by sellers so far</p>
-                            </div>
-                            <div class="stream-card" style="border-top-color:#ec4899;">
-                                <p class="text-gray-500 text-xs font-semibold"><i class="fa-solid fa-star text-pink-500 mr-1"></i> Featured listing fees</p>
-                                <h3 id="rev-featured-total" class="text-2xl font-bold text-gray-800 mt-2">KES 0.00</h3>
-                                <p id="rev-featured-note" class="text-xs text-gray-400 mt-1">Taken from seller payouts</p>
-                            </div>
-                            <div class="stream-card" style="border-top-color:#0f172a;">
-                                <p class="text-gray-500 text-xs font-semibold"><i class="fa-solid fa-bullhorn text-slate-700 mr-1"></i> Ad income</p>
-                                <h3 id="rev-ads-total" class="text-2xl font-bold text-gray-800 mt-2">KES 0.00</h3>
-                                <p id="rev-ads-count" class="text-xs text-gray-400 mt-1">Entered by hand below</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Subscription payments: every successful payment and who made it -->
                     <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-                        <div class="px-6 py-4 border-b border-gray-100 bg-gray-50 flex flex-wrap justify-between items-center gap-3">
-                            <div>
-                                <h3 class="font-bold text-gray-800">Subscription payments received</h3>
-                                <p class="text-xs text-gray-400 mt-0.5">Only successful payments are listed. Pending and failed payments are left out.</p>
-                            </div>
-                            <span id="subscription-payments-total-label" class="text-sm font-bold text-emerald-600">KES 0.00</span>
+                        <div class="px-6 py-4 border-b border-gray-100 bg-gray-50">
+                            <h3 class="font-bold text-gray-800">Payments received</h3>
+                            <p class="text-xs text-gray-400 mt-0.5">Open a receipt to print it or save it as a PDF. Payments made before receipts were added have no M-Pesa code on file.</p>
                         </div>
                         <div class="px-6 py-3 border-b border-gray-100">
                             <div class="relative">
                                 <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-gray-400 text-sm"></i>
-                                <input id="subscription-search" type="search" oninput="applySearch('subscription-search','subscription-payments-list','subscription-search-empty')" placeholder="Search by seller, phone, plan or M-Pesa code..." class="w-full border border-gray-300 rounded-lg py-2 pl-9 pr-3 text-sm">
+                                <input id="payments-search" type="search" oninput="applySearch('payments-search','payments-list','payments-search-empty')" placeholder="Search by name, phone, item, plan or M-Pesa code..." class="w-full border border-gray-300 rounded-lg py-2 pl-9 pr-3 text-sm">
                             </div>
                         </div>
                         <div class="overflow-x-auto">
@@ -434,94 +356,19 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
                                 <thead>
                                     <tr class="bg-slate-50 text-slate-500 uppercase text-xs font-bold border-b border-gray-200">
                                         <th class="p-4">Date</th>
+                                        <th class="p-4">Type</th>
                                         <th class="p-4">Paid by</th>
-                                        <th class="p-4">Plan</th>
+                                        <th class="p-4">For</th>
                                         <th class="p-4">Amount</th>
                                         <th class="p-4">M-Pesa code</th>
+                                        <th class="p-4 text-right">Receipt</th>
                                     </tr>
                                 </thead>
-                                <tbody id="subscription-payments-list" class="divide-y divide-gray-100 text-sm text-gray-700">
+                                <tbody id="payments-list" class="divide-y divide-gray-100 text-sm text-gray-700">
                                 </tbody>
                             </table>
                         </div>
-                        <p id="subscription-search-empty" class="hidden text-sm text-gray-500 italic px-6 py-4">No subscription payments match your search.</p>
-                    </div>
-
-                    <div>
-                        <h3 class="text-sm font-bold text-slate-500 mb-3">Seller money</h3>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
-                            <div class="stat-card">
-                                <p class="text-gray-500 text-xs font-semibold">Waiting to be transferred to sellers</p>
-                                <h3 id="rev-payouts-owed" class="text-2xl font-bold text-amber-500 mt-2">KES 0.00</h3>
-                                <p class="text-xs text-gray-400 mt-1">Paid orders not yet transferred. <a href="#" onclick="showSection('payouts', event)" class="text-indigo-600 font-semibold">Go to Seller Payouts</a></p>
-                            </div>
-                            <div class="stat-card">
-                                <p class="text-gray-500 text-xs font-semibold">Already transferred to seller portals</p>
-                                <h3 id="rev-payouts-transferred" class="text-2xl font-bold text-gray-800 mt-2">KES 0.00</h3>
-                                <p class="text-xs text-gray-400 mt-1">After featured-listing fees were deducted</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Ad income (entered by hand) -->
-                    <div class="grid grid-cols-1 lg:grid-cols-5 gap-4 md:gap-6">
-                        <div class="lg:col-span-2 bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                            <h3 class="font-bold text-gray-800 mb-1">Record ad income</h3>
-                            <p class="text-xs text-gray-400 mb-4">Ads are agreed one-on-one with a company, so enter each payment here when you receive it. It is saved and counted in your total earnings.</p>
-                            <form id="ad-income-form" onsubmit="handleAddAdIncome(event)" class="space-y-4">
-                                <div>
-                                    <label class="block text-xs font-semibold text-gray-500 mb-1">Company</label>
-                                    <input type="text" id="income-company" placeholder="e.g. Fast Joint Burgers" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm" required>
-                                </div>
-                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                    <div>
-                                        <label class="block text-xs font-semibold text-gray-500 mb-1">Amount received (KES)</label>
-                                        <input type="number" id="income-amount" min="1" step="0.01" placeholder="e.g. 5000" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm" required>
-                                    </div>
-                                    <div>
-                                        <label class="block text-xs font-semibold text-gray-500 mb-1">Date received</label>
-                                        <input type="date" id="income-date" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm" required>
-                                    </div>
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-semibold text-gray-500 mb-1">Notes (optional)</label>
-                                    <textarea id="income-notes" rows="2" placeholder="e.g. 2 weeks homepage banner, paid by M-Pesa" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm"></textarea>
-                                </div>
-                                <button type="submit" class="btn btn-edit w-full" style="padding:.7rem 1rem;font-size:.85rem;"><i class="fa-solid fa-plus"></i> Save ad income</button>
-                            </form>
-                        </div>
-                        <div class="lg:col-span-3 bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-                            <div class="px-6 py-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center gap-3">
-                                <h3 class="font-bold text-gray-800">Ad income recorded</h3>
-                                <span id="ad-income-total-label" class="text-sm font-bold text-emerald-600">KES 0.00</span>
-                            </div>
-                            <div class="overflow-x-auto">
-                                <table class="responsive-table w-full text-left border-collapse">
-                                    <thead>
-                                        <tr class="bg-slate-50 text-slate-500 uppercase text-xs font-bold border-b border-gray-200">
-                                            <th class="p-4">Date</th>
-                                            <th class="p-4">Company</th>
-                                            <th class="p-4">Notes</th>
-                                            <th class="p-4">Amount</th>
-                                            <th class="p-4 text-right"></th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="ad-income-list" class="divide-y divide-gray-100 text-sm text-gray-700">
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-                        <h3 class="font-bold text-gray-800 mb-3">How This Is Worked Out</h3>
-                        <div class="bg-slate-50 border border-slate-200 rounded-lg p-4 text-xs text-slate-600 space-y-2">
-                            <p><i class="fa-solid fa-circle-info text-indigo-500 mr-1"></i> Only orders that were <strong>paid</strong> are counted. Orders waiting for payment or that failed are left out.</p>
-                            <p><i class="fa-solid fa-circle-info text-indigo-500 mr-1"></i> We take <strong>15% commission</strong> on every product, food and event sale. The seller keeps the other 85%.</p>
-                            <p><i class="fa-solid fa-circle-info text-indigo-500 mr-1"></i> An order counts as <strong>Events</strong> when its category is Events, as <strong>Food</strong> when the category name contains the word "food", and as <strong>Products</strong> otherwise.</p>
-                            <p><i class="fa-solid fa-circle-info text-indigo-500 mr-1"></i> <strong>Subscriptions</strong> are the real payments sellers have made. <strong>Featured listing fees</strong> are the charges on featured products, taken out of the seller's next transfer. <strong>Ad income</strong> is what you enter by hand.</p>
-                            <p><i class="fa-solid fa-circle-info text-indigo-500 mr-1"></i> <strong>Total earnings</strong> = commission + subscriptions + featured listing fees + ad income.</p>
-                        </div>
+                        <p id="payments-search-empty" class="hidden text-sm text-gray-500 italic px-6 py-4">No payments match your search.</p>
                     </div>
                 </section>
 
@@ -776,7 +623,7 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
                     <div class="bg-slate-800 text-white p-6 rounded-xl shadow-sm flex justify-between items-center">
                         <div>
                             <h2 class="text-xl font-bold">Homepage Ads</h2>
-                            <p class="text-sm text-slate-300 mt-1">Add or remove the ad banners shown on the home page. To record the money a company paid you for an ad, use Revenue & Earnings.</p>
+                            <p class="text-sm text-slate-300 mt-1">Add or remove the ad banners shown on the home page.</p>
                         </div>
                         <i class="fa-solid fa-bullhorn text-4xl text-amber-400"></i>
                     </div>
@@ -1024,13 +871,7 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
         let messageFilter = 'all';
         let lastSellerBalances = [];
 
-        // Revenue figures from the server, and the total of the subscription
-        // payments that were actually received (successful ones only).
-        let lastRevenueSummary = null;
-        let verifiedSubscriptionTotal = null;
-
         document.addEventListener("DOMContentLoaded", () => {
-            resetIncomeDate();
             renderAttention();
             refreshAllData();
             
@@ -1286,12 +1127,6 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
             return { ok: true, value: n };
         }
 
-        function resetIncomeDate() {
-            const local = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
-            const el = document.getElementById('income-date');
-            if (el) el.value = local.toISOString().slice(0, 10);
-        }
-
         function playNotificationSound() {
             if(!soundEnabled) return;
             try {
@@ -1350,7 +1185,7 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
 
             const sectionTitles = {
                 'dashboard': 'Dashboard Overview',
-                'revenue-section': 'Revenue & Earnings',
+                'payments': 'Payments Received',
                 'payouts': 'Seller Payouts',
                 'messages': 'Messages From Sellers & Buyers',
                 'pending-products': 'Pending Products Approval Queue',
@@ -1372,9 +1207,7 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
             populateApprovedProducts();
             fetchFeatureRequests();
             fetchAds();
-            fetchRevenueSummary();
-            fetchAdIncome();
-            fetchSubscriptionPayments();
+            fetchPayments();
             fetchPayouts();
             fetchMessages();
         }
@@ -1498,6 +1331,12 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
            payment_group. Older rows without a group are matched by the
            same buyer + phone placed within a minute of each other.
         ------------------------------------------------------------- */
+        // An order only counts once M-Pesa confirmed the payment. Cancelled,
+        // timed-out and failed payment attempts are left out everywhere.
+        function isPaidOrder(o) {
+            return String(o.payment_status || '').toLowerCase() === 'paid';
+        }
+
         function groupOrders(orders) {
             if (!Array.isArray(orders)) return [];
             const sorted = [...orders].sort((a, b) => a.id - b.id);
@@ -1547,7 +1386,7 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
                 const usr = await fetch(`${API_BASE_URL}/all-users`).then(r => r.json());
 
                 // items bought together count as one order
-                const orderGroups = groupOrders(ord);
+                const orderGroups = groupOrders(Array.isArray(ord) ? ord.filter(isPaidOrder) : ord);
 
                 const currentPending = Array.isArray(pend) ? pend.length : 0;
                 const currentOrders = orderGroups.length;
@@ -1602,7 +1441,7 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
 
         function confirmRecalcCommission() {
             if (!confirm('This sets the commission to 15% on every order that has not been transferred to a seller yet. Orders already transferred are not touched. Continue?')) return;
-            runDbHelper('/apply-new-commission-to-unpaid-orders').then(fetchRevenueSummary);
+            runDbHelper('/apply-new-commission-to-unpaid-orders').then(fetchPayouts);
         }
 
         /* -------------------------------------------------------------
@@ -1854,7 +1693,8 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
                     closeApprovedEditModal();
                     refreshAllData();
                 } else {
-                    alert('Could not save changes on the server.');
+                    const failure = await res.json().catch(() => ({}));
+                    alert('Could not save changes: ' + (failure.error || failure.message || ('the server answered ' + res.status)));
                 }
             } catch (err) {
                 alert('Error connecting to backend server.');
@@ -1891,7 +1731,7 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
                 tbody.innerHTML = '';
 
                 if (Array.isArray(orders)) {
-                    groupOrders(orders).forEach(group => {
+                    groupOrders(orders.filter(isPaidOrder)).forEach(group => {
                         const items = group.items;
                         const first = items[0];
                         const ids = items.map(i => i.id);
@@ -1942,6 +1782,8 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
                                 <td class="p-4">
                                     <div class="font-bold text-emerald-600">KES ${totalAmount}</div>
                                     <div class="text-xs font-mono bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded inline-block mt-0.5">${paymentStatus}</div>
+                                    ${first.mpesa_receipt ? `<div class="text-[11px] font-mono text-gray-500 mt-0.5">M-Pesa: ${esc(first.mpesa_receipt)}</div>` : ''}
+                                    ${first.receipt_token ? `<a class="text-[11px] font-semibold text-indigo-600 hover:underline" href="${API_BASE_URL}/receipt/${esc(first.receipt_token)}" target="_blank" rel="noopener"><i class="fa-solid fa-receipt"></i> Receipt</a>` : ''}
                                 </td>
                                 <td class="p-4">
                                     <select onchange="updateOrderStatus('${idList}', this.value)" class="border border-gray-300 rounded p-1 text-xs bg-white">
@@ -2105,7 +1947,8 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
                     closeEditModal();
                     fetchPendingProducts();
                 } else {
-                    alert('Failed to update product details on server.');
+                    const failure = await res.json().catch(() => ({}));
+                    alert('Could not save changes: ' + (failure.error || failure.message || ('the server answered ' + res.status)));
                 }
             } catch (err) {
                 alert('Error connecting to backend server.');
@@ -2433,248 +2276,50 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
         }
 
         /* -------------------------------------------------------------
-           8. REVENUE SUMMARY (real figures from paid orders)
+           8. PAYMENTS (real M-Pesa payments only, with receipts)
+           The server only lists payments that M-Pesa confirmed. A payment
+           the customer cancelled, or that failed, is never listed or counted.
         ------------------------------------------------------------- */
-        async function fetchRevenueSummary() {
-            try {
-                const res = await fetch(`${API_BASE_URL}/admin/revenue-summary`);
-                const d = await res.json();
-                if (!d.success) return;
-
-                lastRevenueSummary = d;
-                renderRevenue(d);
-            } catch (err) {}
-        }
-
-        // Draws every revenue figure. The Subscriptions figure (and the total
-        // that includes it) uses the successful subscription payments listed
-        // on the page, once those have loaded, so the number always matches
-        // the payments you can see.
-        function renderRevenue(serverSummary) {
-            const d = Object.assign({}, serverSummary);
-            if (verifiedSubscriptionTotal !== null) {
-                d.total_revenue = Number(serverSummary.total_revenue || 0)
-                    - Number(serverSummary.subscriptions_total || 0)
-                    + verifiedSubscriptionTotal;
-                d.subscriptions_total = verifiedSubscriptionTotal;
-            }
-
-            setText('dash-total-revenue', kes(d.total_revenue));
-            setText('dash-gross-sales', kes(d.gross_sales));
-            setText('dash-owed', kes(d.payouts_owed));
-
-            setText('rev-total', kes(d.total_revenue));
-            setText('rev-products-gross', kes(d.products_gross));
-            setText('rev-products-commission', kes(d.products_commission));
-            setText('rev-food-gross', kes(d.food_gross));
-            setText('rev-food-commission', kes(d.food_commission));
-            setText('rev-events-gross', kes(d.events_gross));
-            setText('rev-events-commission', kes(d.events_commission));
-            setText('rev-subscriptions', kes(d.subscriptions_total));
-            setText('rev-featured-total', kes(d.featured_fees_total));
-            setText('rev-featured-note', `${kes(d.featured_fees_deducted)} already taken from payouts`);
-            setText('rev-ads-total', kes(d.ad_income_total));
-            setText('rev-payouts-owed', kes(d.payouts_owed));
-            setText('rev-payouts-transferred', kes(d.payouts_transferred));
-
-            renderMix(d);
-            renderMonthly(d);
-        }
-
-        function renderMix(d) {
-            const parts = [
-                { label: 'Products commission', value: d.products_commission, color: '#0077ff' },
-                { label: 'Food commission', value: d.food_commission, color: '#f59e0b' },
-                { label: 'Events commission', value: d.events_commission, color: '#7c3aed' },
-                { label: 'Subscriptions', value: d.subscriptions_total, color: '#16a34a' },
-                { label: 'Featured listing fees', value: d.featured_fees_total, color: '#ec4899' },
-                { label: 'Ad income', value: d.ad_income_total, color: '#0f172a' }
-            ];
-            const total = parts.reduce((sum, p) => sum + Number(p.value || 0), 0);
-            const bar = document.getElementById('mix-bar');
-            const legend = document.getElementById('mix-legend');
-            if (!bar || !legend) return;
-
-            if (total <= 0) {
-                bar.innerHTML = '';
-                legend.innerHTML = `<p class="text-xs text-gray-400 italic">No earnings recorded yet.</p>`;
-                return;
-            }
-
-            bar.innerHTML = parts
-                .filter(p => p.value > 0)
-                .map(p => `<span style="width:${(p.value / total * 100).toFixed(2)}%;background:${p.color}" title="${p.label}"></span>`)
-                .join('');
-
-            legend.innerHTML = parts.map(p => `
-                <div class="flex items-center justify-between gap-3">
-                    <span class="flex items-center gap-2 text-gray-600"><span class="w-3 h-3 rounded-full flex-shrink-0" style="background:${p.color}"></span>${p.label}</span>
-                    <span class="font-semibold text-gray-800 text-right">${kes(p.value)} <span class="text-xs text-gray-400 font-normal">${(p.value / total * 100).toFixed(0)}%</span></span>
-                </div>
-            `).join('');
-        }
-
-        function renderMonthly(d) {
-            const container = document.getElementById('monthly-chart');
-            if (!container) return;
-
-            const byMonth = {};
-            (d.monthly || []).forEach(m => { byMonth[m.month] = m; });
-
-            const now = new Date();
-            const months = [];
-            for (let i = 5; i >= 0; i--) {
-                const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
-                const key = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
-                months.push({
-                    label: date.toLocaleString(undefined, { month: 'short' }),
-                    commission: byMonth[key] ? byMonth[key].commission : 0,
-                    gross: byMonth[key] ? byMonth[key].gross : 0
-                });
-            }
-
-            const max = Math.max(1, ...months.map(m => m.commission));
-            container.innerHTML = months.map(m => `
-                <div class="month-col" title="${m.label}: sales ${kes(m.gross)}, commission ${kes(m.commission)}">
-                    <span class="text-[10px] text-gray-500 font-semibold">${m.commission > 0 ? kesShort(m.commission) : ''}</span>
-                    <div class="month-track"><div class="month-bar" style="height:${m.commission > 0 ? Math.max(4, m.commission / max * 100) : 1}%;${m.commission > 0 ? '' : 'background:#e2e8f0'}"></div></div>
-                    <span class="text-[11px] text-gray-500">${m.label}</span>
-                </div>
-            `).join('');
-        }
-
-        /* -------------------------------------------------------------
-           8b. SUBSCRIPTION PAYMENTS (actual payments, and who paid)
-           Only successful payments are listed and added up. A payment that
-           is still pending, or that failed, is never shown or counted.
-        ------------------------------------------------------------- */
-        function isSuccessfulPayment(row) {
-            const status = String(row.status || row.payment_status || '').trim().toLowerCase();
-            if (!status) return true;
-            return ['paid', 'success', 'successful', 'completed', 'complete', 'confirmed'].includes(status);
-        }
-
-        async function fetchSubscriptionPayments() {
-            const tbody = document.getElementById('subscription-payments-list');
+        async function fetchPayments() {
+            const tbody = document.getElementById('payments-list');
             if (!tbody) return;
 
             try {
-                const res = await fetch(`${API_BASE_URL}/admin/subscription-payments`);
+                const res = await fetch(`${API_BASE_URL}/admin/payments`);
                 const data = await res.json();
-                const all = Array.isArray(data) ? data : (data && Array.isArray(data.payments) ? data.payments : null);
-                if (!res.ok || !all) throw new Error('Unexpected response');
+                if (!res.ok || !data.success) throw new Error('Unexpected response');
 
-                const rows = all.filter(isSuccessfulPayment);
-                verifiedSubscriptionTotal = rows.reduce((sum, r) => sum + Number(r.amount || 0), 0);
-                setText('subscription-payments-total-label', kes(verifiedSubscriptionTotal));
-
-                if (rows.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-xs text-gray-400 italic" style="display:table-cell">No successful subscription payments yet.</td></tr>`;
-                } else {
-                    tbody.innerHTML = rows.map(r => {
-                        const paidAt = r.paid_at || r.created_at || r.payment_date || '';
-                        const name = r.seller_name || r.store_name || r.name || ('Seller #' + (r.seller_id != null ? r.seller_id : '?'));
-                        const contact = r.seller_phone || r.phone_number || r.phone || r.seller_email || r.email || '';
-                        const plan = r.plan || r.subscription_plan || r.plan_name || '-';
-                        const receipt = r.mpesa_receipt || r.mpesa_receipt_number || r.mpesa_code || r.receipt || r.transaction_id || '';
-
-                        return `
-                        <tr data-search="${searchText(name, contact, plan, receipt, r.amount)}">
-                            <td class="p-4 text-gray-500 whitespace-nowrap">${paidAt ? esc(new Date(paidAt).toLocaleString()) : ''}</td>
-                            <td class="p-4">
-                                <div class="font-bold text-gray-800">${esc(name)}</div>
-                                <div class="text-xs text-gray-400">${esc(contact)}</div>
-                            </td>
-                            <td class="p-4"><span class="bg-indigo-50 text-indigo-700 text-xs px-2.5 py-1 rounded-full font-bold">${esc(plan)}</span></td>
-                            <td class="p-4 font-bold text-emerald-600 whitespace-nowrap">${kes(r.amount)}</td>
-                            <td class="p-4 text-xs font-mono text-gray-600">${esc(receipt || '-')}</td>
-                        </tr>`;
-                    }).join('');
-                }
-
-                applySearch('subscription-search', 'subscription-payments-list', 'subscription-search-empty');
-                if (lastRevenueSummary) renderRevenue(lastRevenueSummary);
-            } catch (err) {
-                verifiedSubscriptionTotal = null;
-                setText('subscription-payments-total-label', '');
-                tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-xs text-amber-600" style="display:table-cell">Could not load the subscription payments from the server. The server needs a route that lists them (/admin/subscription-payments).</td></tr>`;
-            }
-        }
-
-        /* -------------------------------------------------------------
-           9. AD INCOME (entered by hand)
-        ------------------------------------------------------------- */
-        async function fetchAdIncome() {
-            try {
-                const res = await fetch(`${API_BASE_URL}/ad-income`);
-                const rows = await res.json();
-                const tbody = document.getElementById('ad-income-list');
-                if (!tbody || !Array.isArray(rows)) return;
-
-                const total = rows.reduce((sum, r) => sum + Number(r.amount || 0), 0);
-                setText('ad-income-total-label', kes(total));
-                setText('rev-ads-count', rows.length === 1 ? '1 payment recorded' : `${rows.length} payments recorded`);
+                const rows = Array.isArray(data.payments) ? data.payments : [];
+                setText('payments-total-label', kes(data.total_received));
+                setText('payments-purchases-label', kes(data.purchases_total));
+                setText('payments-subscriptions-label', kes(data.subscriptions_total));
+                setText('payments-count-label', rows.length === 1 ? '1 payment' : `${rows.length} payments`);
 
                 if (rows.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-xs text-gray-400 italic" style="display:table-cell">No ad income recorded yet. Use the form to add the first one.</td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-xs text-gray-400 italic" style="display:table-cell">No confirmed payments yet.</td></tr>`;
                     return;
                 }
 
-                tbody.innerHTML = rows.map(r => `
-                    <tr>
-                        <td class="p-4 text-gray-500 whitespace-nowrap">${esc(r.received_date)}</td>
-                        <td class="p-4 font-bold text-gray-800">${esc(r.company)}</td>
-                        <td class="p-4 text-xs text-gray-500">${esc(r.notes || '')}</td>
-                        <td class="p-4 font-bold text-emerald-600 whitespace-nowrap">${kes(r.amount)}</td>
-                        <td class="p-4 text-right">
-                            <button onclick="deleteAdIncome(${r.id})" class="text-red-500 hover:text-red-700 font-semibold text-xs" title="Delete this entry"><i class="fa-solid fa-trash"></i></button>
+                tbody.innerHTML = rows.map(r => {
+                    const isSub = r.kind === 'subscription';
+                    return `
+                    <tr data-search="${searchText(r.paid_by, r.contact, r.description, r.mpesa_receipt, r.kind, r.amount)}">
+                        <td class="p-4 text-gray-500 whitespace-nowrap">${r.date ? esc(new Date(r.date).toLocaleString()) : ''}</td>
+                        <td class="p-4"><span class="text-xs font-bold px-2.5 py-1 rounded-full ${isSub ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'}">${isSub ? 'Subscription' : 'Purchase'}</span></td>
+                        <td class="p-4">
+                            <div class="font-bold text-gray-800">${esc(r.paid_by)}</div>
+                            <div class="text-xs text-gray-400">${esc(r.contact || '')}</div>
                         </td>
-                    </tr>
-                `).join('');
-            } catch (err) {}
-        }
+                        <td class="p-4 text-gray-600 text-xs">${esc(r.description || '')}</td>
+                        <td class="p-4 font-bold text-emerald-600 whitespace-nowrap">${kes(r.amount)}</td>
+                        <td class="p-4 text-xs font-mono text-gray-600">${esc(r.mpesa_receipt || '-')}</td>
+                        <td class="p-4 text-right">${r.receipt_url ? `<a class="btn-soft" href="${esc(r.receipt_url)}" target="_blank" rel="noopener"><i class="fa-solid fa-receipt"></i> View</a>` : '<span class="text-xs text-gray-400">-</span>'}</td>
+                    </tr>`;
+                }).join('');
 
-        async function handleAddAdIncome(event) {
-            event.preventDefault();
-            const payload = {
-                company: document.getElementById('income-company').value,
-                amount: document.getElementById('income-amount').value,
-                received_date: document.getElementById('income-date').value,
-                notes: document.getElementById('income-notes').value
-            };
-
-            try {
-                const res = await fetch(`${API_BASE_URL}/add-ad-income`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-                const data = await res.json().catch(() => ({}));
-                if (res.ok && data.success) {
-                    document.getElementById('ad-income-form').reset();
-                    resetIncomeDate();
-                    fetchAdIncome();
-                    fetchRevenueSummary();
-                } else {
-                    alert(data.message || 'Could not save this ad income on the server.');
-                }
+                applySearch('payments-search', 'payments-list', 'payments-search-empty');
             } catch (err) {
-                alert('Error connecting to backend server.');
-            }
-        }
-
-        async function deleteAdIncome(id) {
-            if (!confirm('Delete this ad income entry? It will no longer count in your total earnings.')) return;
-            try {
-                const res = await fetch(`${API_BASE_URL}/delete-ad-income/${id}`, { method: 'DELETE' });
-                if (!res.ok) {
-                    alert('The server could not delete this entry.');
-                    return;
-                }
-                fetchAdIncome();
-                fetchRevenueSummary();
-            } catch (err) {
-                alert('Failed to delete — could not reach the server.');
+                tbody.innerHTML = `<tr><td colspan="7" class="p-4 text-center text-xs text-amber-600" style="display:table-cell">Could not load the payments from the server. Make sure the latest server.js is deployed.</td></tr>`;
             }
         }
 
@@ -2762,7 +2407,7 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
                 if (res.ok && data.success) {
                     alert(data.message || 'Transfer recorded.');
                     fetchPayouts();
-                    fetchRevenueSummary();
+                    fetchPayments();
                 } else {
                     alert(data.message || 'The server could not complete this transfer.');
                 }
