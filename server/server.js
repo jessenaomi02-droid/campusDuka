@@ -108,6 +108,7 @@ td{padding:8px 0;vertical-align:top}
 .total td{font-size:17px;font-weight:800;border-top:2px solid #1f2d3d;border-bottom:0;padding-top:12px}
 .foot{padding:0 24px 22px;text-align:center;font-size:12px;color:#94a3b8}
 button{margin:0 24px 22px;width:calc(100% - 48px);padding:12px;border:0;border-radius:10px;background:#164e63;color:#fff;font-weight:700;font-size:14px;cursor:pointer}
+.note{font-size:12px;color:#64748b;margin:12px 0 0;line-height:1.5}.note a{color:#164e63;font-weight:700}
 @media print{body{background:#fff;padding:0}.card{box-shadow:none}button{display:none}}
 </style></head><body>
 <div class="card">
@@ -120,9 +121,64 @@ button{margin:0 24px 22px;width:calc(100% - 48px);padding:12px;border:0;border-r
       ${info}
     </table>
     <table class="items">${lines}<tr class="total"><td>Total paid</td><td class="amt">${formatKes(r.total)}</td></tr></table>
+    ${r.note ? `<p class="note">${r.note}</p>` : ""}
   </div>
   <button onclick="window.print()">Print / Save as PDF</button>
   <div class="foot">Thank you for using CampusDuka. Keep this receipt for your records.</div>
+</div></body></html>`;
+}
+
+function isEventCategory(c) {
+  return String(c || "").trim().toLowerCase() === "events";
+}
+
+// The event ticket: a different look from the purchase receipt, meant to be
+// sent to the person's phone and shown at the entrance.
+function ticketPage(t) {
+  const rows = t.events.map(e =>
+    `<tr><td>${escHtml(e.name)}${e.sub ? `<div class="sub">${escHtml(e.sub)}</div>` : ""}</td><td class="qty">x ${e.qty}</td><td class="amt">${formatKes(e.amount)}</td></tr>`).join("");
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Event ticket ${escHtml(t.number)} | CampusDuka</title>
+<style>
+*{box-sizing:border-box;font-family:Arial,Helvetica,sans-serif}
+body{margin:0;background:#0f172a;color:#1f2d3d;padding:24px 12px}
+.ticket{max-width:440px;margin:0 auto;background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 12px 30px rgba(0,0,0,.35)}
+.head{background:linear-gradient(135deg,#0f172a,#164e63 60%,#4589be);color:#fff;padding:22px 24px;text-align:center}
+.head small{letter-spacing:3px;font-size:11px;opacity:.8}
+.head h1{margin:6px 0 0;font-size:24px}
+.admit{display:inline-block;margin-top:10px;background:#16a34a;font-weight:700;font-size:12px;padding:4px 14px;border-radius:99px}
+.cut{border-top:3px dashed #cbd5e1;margin:0 14px;position:relative}
+.body{padding:18px 24px}
+.no{text-align:center;margin-bottom:12px}
+.no span{display:block;font-size:11px;color:#64748b;letter-spacing:2px}
+.no b{font-size:26px;letter-spacing:2px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td{padding:7px 0;vertical-align:top}
+.k{color:#64748b;width:40%}.v{font-weight:600;text-align:right}
+.ev td{border-bottom:1px solid #f1f5f9}
+.sub{font-size:12px;color:#64748b;margin-top:2px}.qty{text-align:center;font-weight:700;white-space:nowrap}.amt{text-align:right;font-weight:600;white-space:nowrap}
+.total td{font-size:16px;font-weight:800;border-top:2px solid #1f2d3d;border-bottom:0;padding-top:10px}
+.rule{font-size:12px;color:#64748b;text-align:center;padding:0 24px 18px;line-height:1.5}
+button{margin:0 24px 22px;width:calc(100% - 48px);padding:12px;border:0;border-radius:10px;background:#164e63;color:#fff;font-weight:700;font-size:14px;cursor:pointer}
+@media print{body{background:#fff;padding:0}.ticket{box-shadow:none}button{display:none}}
+</style></head><body>
+<div class="ticket">
+  <div class="head"><small>CAMPUSDUKA</small><h1>Event Ticket</h1><span class="admit">PAID - ADMIT</span></div>
+  <div class="cut"></div>
+  <div class="body">
+    <div class="no"><span>TICKET NUMBER</span><b>${escHtml(t.number)}</b></div>
+    <table>
+      <tr><td class="k">Ticket holder</td><td class="v">${escHtml(t.holder)}</td></tr>
+      ${t.phone ? `<tr><td class="k">Phone</td><td class="v">${escHtml(t.phone)}</td></tr>` : ""}
+      ${t.mpesa ? `<tr><td class="k">M-Pesa code</td><td class="v">${escHtml(t.mpesa)}</td></tr>` : ""}
+      <tr><td class="k">Paid on</td><td class="v">${escHtml(nairobiTime(t.date))}</td></tr>
+    </table>
+    <table class="ev" style="margin-top:12px">${rows}<tr class="total"><td colspan="2">Total paid</td><td class="amt">${formatKes(t.total)}</td></tr></table>
+  </div>
+  <div class="rule">Show this ticket (on your phone or printed) at the entrance. Each ticket is checked against the M-Pesa code above.</div>
+  <button onclick="window.print()">Print / Save as PDF</button>
 </div></body></html>`;
 }
 
@@ -902,17 +958,21 @@ app.post("/stkpush", async (req, res) => {
     // One order row per cart item, so the admin page lists every product and event
     const orderIds = [];
     for (let idx = 0; idx < resolvedItems.length; idx++) {
-      const rowAmt = Math.round(itemTotals[idx] + (idx === feeIndex ? deliveryFee : 0));
-      const commSplit = rowAmt * COMMISSION_RATE;
-      const finalPayout = rowAmt - commSplit;
+      // The delivery fee is on its own: the 15% commission and the seller's
+      // share are worked out from the item price only.
+      const feePart = idx === feeIndex ? Math.round(deliveryFee) : 0;
+      const itemPart = Math.round(itemTotals[idx]);
+      const rowAmt = itemPart + feePart;
+      const commSplit = itemPart * COMMISSION_RATE;
+      const finalPayout = itemPart - commSplit;
       const orderResult = await db.query(
         `
         INSERT INTO orders
-        (buyer_name, buyer_phone, buyer_email, delivery_location, seller_id, product_id, amount, commission_amount, seller_payout, payout_status)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+        (buyer_name, buyer_phone, buyer_email, delivery_location, seller_id, product_id, amount, commission_amount, seller_payout, payout_status, delivery_fee)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
         RETURNING id
         `,
-        [fullname, phone, buyerEmail, location, resolvedItems[idx].sellerId, resolvedItems[idx].productId, rowAmt, commSplit, finalPayout, 'pending']
+        [fullname, phone, buyerEmail, location, resolvedItems[idx].sellerId, resolvedItems[idx].productId, rowAmt, commSplit, finalPayout, 'pending', feePart]
       );
       orderIds.push(orderResult.rows[0].id);
     }
@@ -1041,7 +1101,8 @@ app.get("/orders", async (req, res) => {
         orders.*,
         products.name AS product_name,
         products.images AS product_images,
-        products.price AS product_price
+        products.price AS product_price,
+        products.category AS product_category
       FROM orders
       LEFT JOIN products ON orders.product_id = products.id
       ORDER BY orders.id DESC`
@@ -1057,7 +1118,13 @@ app.get("/orders", async (req, res) => {
 
 app.put("/update-delivery-status/:id", async (req, res) => {
   try {
-    const { status } = req.body;
+    // Same three statuses as the My Orders page: Pending, In Transit, Delivered
+    const wanted = String((req.body && req.body.status) || "").trim().toLowerCase().replace(/[-_]/g, " ");
+    const allowed = { "pending": "Pending", "in transit": "In Transit", "delivered": "Delivered" };
+    const status = allowed[wanted];
+    if (!status) {
+      return res.status(400).json({ success: false, error: "Status must be Pending, In Transit or Delivered" });
+    }
     await db.query(
       `UPDATE orders SET delivery_status=$1 WHERE id=$2`,
       [status, req.params.id]
@@ -1828,14 +1895,17 @@ app.get("/admin/revenue-summary", async (req, res) => {
    requests are never included.
    ===================================================================== */
 
-/* Admin: every real payment, purchases and subscriptions together */
+/* Admin: every real payment, with where each shilling went */
 app.get("/admin/payments", async (req, res) => {
   try {
     const orders = await db.query(`
       SELECT o.id, o.payment_group, o.buyer_name, o.buyer_phone, o.buyer_email, o.amount,
-             o.mpesa_receipt, o.paid_at, o.created_at, o.receipt_token, p.name AS product_name
+             o.commission_amount, o.seller_payout, o.delivery_fee,
+             o.mpesa_receipt, o.paid_at, o.created_at, o.receipt_token,
+             p.name AS product_name, p.category AS category, s.name AS seller_name
       FROM orders o
       LEFT JOIN products p ON o.product_id = p.id
+      LEFT JOIN sellers s ON o.seller_id = s.id
       WHERE o.payment_status = 'paid'
       ORDER BY o.id DESC
     `);
@@ -1847,19 +1917,26 @@ app.get("/admin/payments", async (req, res) => {
       const key = o.payment_group != null ? "g" + o.payment_group : "o" + o.id;
       if (!groups[key]) {
         groups[key] = {
-          kind: "purchase",
           date: o.paid_at || o.created_at,
           paid_by: o.buyer_name || "Buyer",
+          phone: o.buyer_phone || "",
           contact: o.buyer_phone || o.buyer_email || "",
           items: [],
-          amount: 0,
+          amount: 0, sellers: 0, commission: 0, delivery: 0,
+          hasProducts: false, hasEvents: false,
           mpesa_receipt: o.mpesa_receipt || null,
           receipt_token: o.receipt_token || null
         };
         ordered.push(groups[key]);
       }
-      groups[key].items.push(o.product_name || "Item");
-      groups[key].amount += Number(o.amount || 0);
+      const g = groups[key];
+      const isEvent = isEventCategory(o.category);
+      if (isEvent) g.hasEvents = true; else g.hasProducts = true;
+      g.items.push((o.product_name || "Item") + (o.seller_name ? " (" + o.seller_name + ")" : ""));
+      g.amount += Number(o.amount || 0);
+      g.sellers += Number(o.seller_payout || 0);
+      g.commission += Number(o.commission_amount || 0);
+      g.delivery += Number(o.delivery_fee || 0);
     });
 
     const subs = await db.query(`
@@ -1875,31 +1952,38 @@ app.get("/admin/payments", async (req, res) => {
       date: g.date,
       paid_by: g.paid_by,
       contact: g.contact,
+      phone: g.phone,
       description: g.items.join(", "),
       amount: g.amount,
+      breakdown: { sellers: g.sellers, commission: g.commission, delivery: g.delivery, subscription: 0 },
       mpesa_receipt: g.mpesa_receipt,
-      receipt_url: g.receipt_token ? `${API_PUBLIC_URL}/receipt/${g.receipt_token}` : null
+      receipt_url: (g.hasProducts && g.receipt_token) ? `${API_PUBLIC_URL}/receipt/${g.receipt_token}` : null,
+      ticket_url: (g.hasEvents && g.receipt_token) ? `${API_PUBLIC_URL}/ticket/${g.receipt_token}` : null
     })).concat(subs.rows.map(r => ({
       kind: "subscription",
       date: r.paid_at || r.created_at,
       paid_by: r.seller_name || ("Seller #" + r.seller_id),
       contact: r.seller_phone || r.phone || r.seller_email || "",
+      phone: r.seller_phone || r.phone || "",
       description: String(r.plan || "") + " plan",
       amount: Number(r.amount || 0),
+      breakdown: { sellers: 0, commission: 0, delivery: 0, subscription: Number(r.amount || 0) },
       mpesa_receipt: r.mpesa_receipt || null,
-      receipt_url: r.receipt_token ? `${API_PUBLIC_URL}/receipt/${r.receipt_token}` : null
+      receipt_url: r.receipt_token ? `${API_PUBLIC_URL}/receipt/${r.receipt_token}` : null,
+      ticket_url: null
     })));
 
     payments.sort((a, b) => new Date(b.date) - new Date(a.date));
 
-    const purchasesTotal = payments.filter(p => p.kind === "purchase").reduce((n, p) => n + p.amount, 0);
-    const subscriptionsTotal = payments.filter(p => p.kind === "subscription").reduce((n, p) => n + p.amount, 0);
+    const sum = (key) => payments.reduce((n, p) => n + Number(p.breakdown[key] || 0), 0);
 
     res.json({
       success: true,
-      total_received: purchasesTotal + subscriptionsTotal,
-      purchases_total: purchasesTotal,
-      subscriptions_total: subscriptionsTotal,
+      total_received: payments.reduce((n, p) => n + p.amount, 0),
+      sellers_total: sum("sellers"),
+      commission_total: sum("commission"),
+      delivery_total: sum("delivery"),
+      subscriptions_total: sum("subscription"),
       payments
     });
   } catch (err) {
@@ -1930,13 +2014,15 @@ app.get("/order-receipt/:orderId", async (req, res) => {
   }
 });
 
-/* The receipt itself: a printable page, opened with the private receipt link */
+/* The purchase receipt: a printable page, opened with the private receipt link.
+   Event tickets are on their own page (/ticket/...), so this one only lists
+   products and the delivery fee. */
 app.get("/receipt/:token", async (req, res) => {
   try {
     const token = String(req.params.token || "");
 
     const purchase = await db.query(`
-      SELECT o.*, p.name AS product_name, s.name AS seller_name
+      SELECT o.*, p.name AS product_name, p.category AS category, s.name AS seller_name
       FROM orders o
       LEFT JOIN products p ON o.product_id = p.id
       LEFT JOIN sellers s ON o.seller_id = s.id
@@ -1945,8 +2031,19 @@ app.get("/receipt/:token", async (req, res) => {
     `, [token]);
 
     if (purchase.rows.length > 0) {
-      const rows = purchase.rows;
-      const first = rows[0];
+      const productRows = purchase.rows.filter(o => !isEventCategory(o.category));
+      if (productRows.length === 0) return res.redirect("/ticket/" + token);
+      const hasEvents = productRows.length < purchase.rows.length;
+      const first = productRows[0];
+
+      const lines = productRows.map(o => ({
+        label: o.product_name || "Item",
+        sub: o.seller_name ? "Sold by " + o.seller_name : "",
+        amount: Number(o.amount || 0) - Number(o.delivery_fee || 0)
+      }));
+      const delivery = productRows.reduce((n, o) => n + Number(o.delivery_fee || 0), 0);
+      if (delivery > 0) lines.push({ label: "Delivery fee", sub: "", amount: delivery });
+
       return res.send(receiptPage({
         heading: "Payment receipt",
         number: "CD-" + String(first.id).padStart(6, "0"),
@@ -1957,12 +2054,9 @@ app.get("/receipt/:token", async (req, res) => {
           ["Phone", maskPhone(first.buyer_phone)],
           ["Delivery location", first.delivery_location]
         ],
-        lines: rows.map(o => ({
-          label: o.product_name || "Item",
-          sub: o.seller_name ? "Sold by " + o.seller_name : "",
-          amount: o.amount
-        })),
-        total: rows.reduce((n, o) => n + Number(o.amount || 0), 0)
+        lines,
+        total: productRows.reduce((n, o) => n + Number(o.amount || 0), 0),
+        note: hasEvents ? `Event tickets paid for in the same payment are on a separate ticket: <a href="${escHtml(API_PUBLIC_URL + "/ticket/" + token)}">open the ticket</a>.` : ""
       }));
     }
 
@@ -1993,6 +2087,46 @@ app.get("/receipt/:token", async (req, res) => {
     res.status(404).send("<p style='font-family:Arial;padding:24px'>Receipt not found.</p>");
   } catch (err) {
     res.status(500).send("<p style='font-family:Arial;padding:24px'>Could not load this receipt.</p>");
+  }
+});
+
+/* The event ticket: its own page, made to be sent to the buyer's phone */
+app.get("/ticket/:token", async (req, res) => {
+  try {
+    const token = String(req.params.token || "");
+    const result = await db.query(`
+      SELECT o.*, p.name AS product_name, p.category AS category, p.price AS unit_price
+      FROM orders o
+      LEFT JOIN products p ON o.product_id = p.id
+      WHERE o.receipt_token = $1 AND o.payment_status = 'paid'
+      ORDER BY o.id
+    `, [token]);
+
+    const eventRows = result.rows.filter(o => isEventCategory(o.category));
+    if (eventRows.length === 0) {
+      return res.status(404).send("<p style='font-family:Arial;padding:24px'>Ticket not found.</p>");
+    }
+    const first = eventRows[0];
+
+    res.send(ticketPage({
+      number: "TKT-" + String(first.id).padStart(6, "0"),
+      holder: first.buyer_name || "Ticket holder",
+      phone: maskPhone(first.buyer_phone),
+      mpesa: first.mpesa_receipt,
+      date: first.paid_at || first.created_at,
+      events: eventRows.map(o => {
+        const unit = Number(o.unit_price || 0);
+        return {
+          name: o.product_name || "Event",
+          sub: "",
+          qty: unit > 0 ? Math.max(1, Math.round(Number(o.amount || 0) / unit)) : 1,
+          amount: Number(o.amount || 0)
+        };
+      }),
+      total: eventRows.reduce((n, o) => n + Number(o.amount || 0), 0)
+    }));
+  } catch (err) {
+    res.status(500).send("<p style='font-family:Arial;padding:24px'>Could not load this ticket.</p>");
   }
 });
 
@@ -2099,11 +2233,56 @@ app.get("/apply-new-commission-to-unpaid-orders", async (req, res) => {
   try {
     const result = await db.query(
       `UPDATE orders
-       SET commission_amount = ROUND(amount * $1, 2), seller_payout = amount - ROUND(amount * $1, 2)
+       SET commission_amount = ROUND((amount - COALESCE(delivery_fee, 0)) * $1, 2),
+           seller_payout = (amount - COALESCE(delivery_fee, 0)) - ROUND((amount - COALESCE(delivery_fee, 0)) * $1, 2)
        WHERE payout_status = 'pending'`,
       [COMMISSION_RATE]
     );
-    res.json({ success: true, message: `15% commission applied to ${result.rowCount} order(s) not yet transferred.` });
+    res.json({ success: true, message: `15% commission (delivery fees left out) applied to ${result.rowCount} order(s) not yet transferred.` });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+/* Admin: clear all orders / all payments. Needs the word DELETE. Paid orders
+   whose seller has not been paid out yet are kept unless include_owed is true,
+   so a seller's money is never wiped by accident. */
+app.post("/admin/clear-orders", async (req, res) => {
+  try {
+    if (!req.body || req.body.confirm !== "DELETE") {
+      return res.status(400).json({ success: false, message: "Confirmation missing." });
+    }
+    const includeOwed = req.body.include_owed === true;
+    const guard = includeOwed
+      ? "TRUE"
+      : "NOT (payment_status = 'paid' AND COALESCE(payout_status, 'pending') = 'pending')";
+    const result = await db.query(`DELETE FROM orders WHERE ${guard}`);
+    const left = await db.query(`SELECT COUNT(*)::int AS n FROM orders`);
+    res.json({
+      success: true,
+      deleted: result.rowCount,
+      kept: left.rows[0].n,
+      message: `Deleted ${result.rowCount} order(s).` + (left.rows[0].n > 0 ? ` Kept ${left.rows[0].n} paid order(s) that sellers have not been paid for yet.` : "")
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.post("/admin/clear-payments", async (req, res) => {
+  try {
+    if (!req.body || req.body.confirm !== "DELETE") {
+      return res.status(400).json({ success: false, message: "Confirmation missing." });
+    }
+    const includeOwed = req.body.include_owed === true;
+    const guard = includeOwed ? "TRUE" : "COALESCE(payout_status, 'pending') <> 'pending'";
+    const subs = await db.query(`DELETE FROM subscription_payments`);
+    const purchases = await db.query(`DELETE FROM orders WHERE payment_status = 'paid' AND ${guard}`);
+    const left = await db.query(`SELECT COUNT(*)::int AS n FROM orders WHERE payment_status = 'paid'`);
+    res.json({
+      success: true,
+      message: `Deleted ${subs.rowCount} subscription payment(s) and ${purchases.rowCount} purchase payment(s).` + (left.rows[0].n > 0 ? ` Kept ${left.rows[0].n} paid order(s) that sellers have not been paid for yet.` : "")
+    });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -2158,7 +2337,8 @@ app.delete("/delete-feedback/:id", async (req, res) => {
         ADD COLUMN IF NOT EXISTS paid_at TIMESTAMP,
         ADD COLUMN IF NOT EXISTS receipt_token VARCHAR(40),
         ADD COLUMN IF NOT EXISTS checkout_request_id TEXT,
-        ADD COLUMN IF NOT EXISTS failure_reason TEXT`, "orders payment columns"],
+        ADD COLUMN IF NOT EXISTS failure_reason TEXT,
+        ADD COLUMN IF NOT EXISTS delivery_fee NUMERIC(10,2) DEFAULT 0`, "orders payment columns"],
     [`CREATE TABLE IF NOT EXISTS subscription_payments(
         id SERIAL PRIMARY KEY, seller_id INTEGER, plan VARCHAR(20), amount INTEGER,
         checkout_request_id TEXT, status VARCHAR(20) DEFAULT 'pending',
@@ -2172,6 +2352,12 @@ app.delete("/delete-feedback/:id", async (req, res) => {
     [`ALTER TABLE products
         ADD COLUMN IF NOT EXISTS featured_days INTEGER DEFAULT 0,
         ADD COLUMN IF NOT EXISTS ad_charge NUMERIC(10,2) DEFAULT 0.00`, "featured fee columns"],
+    [`CREATE TABLE IF NOT EXISTS feature_requests(
+        id SERIAL PRIMARY KEY, product_id INTEGER, seller_id INTEGER, requested_days INTEGER DEFAULT 1,
+        status VARCHAR(20) DEFAULT 'pending', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`, "feature_requests table"],
+    [`ALTER TABLE feature_requests
+        ADD COLUMN IF NOT EXISTS seller_note TEXT,
+        ADD COLUMN IF NOT EXISTS admin_note TEXT`, "feature request notes columns"],
     [`CREATE TABLE IF NOT EXISTS seller_transfers(
         id SERIAL PRIMARY KEY, seller_id INTEGER, orders_count INTEGER DEFAULT 0,
         gross_amount NUMERIC(12,2) DEFAULT 0, featured_deduction NUMERIC(12,2) DEFAULT 0,
