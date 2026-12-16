@@ -1608,6 +1608,217 @@ function logout() {
   localStorage.removeItem("seller");
   window.location.href = "seller-login.html";
 }
+  
 </script>
+  <script>
+    /* CampusDuka seller dashboard additions.
+   Load right after the dashboard's own <script> block. */
+(function () {
+  if (!seller) return;
+
+  const $ = id => document.getElementById(id);
+  const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  const kes = n => "KES " + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2 });
+  const day = d => d ? new Date(d).toLocaleDateString() : "N/A";
+  const empty = text => `<p style="text-align:center;color:#94a3b8;padding:20px;font-size:13px;">${text}</p>`;
+
+  async function getList(path) {
+    try {
+      const res = await fetch(API_BASE_URL + path);
+      if (!res.ok) return null;
+      const data = await res.json();
+      return Array.isArray(data) ? data : null;
+    } catch (e) { return null; }
+  }
+
+  /* New ids stop the old loaders from writing over the new figures */
+  const rename = (from, to) => { $(from).id = to; };
+  rename("totalEarnings", "salesTotal");
+  rename("payoutEarnings", "sellerTotal");
+  rename("purchasedItemsBody", "salesBody");
+  rename("featureRequestHistory", "featureList");
+
+  /* Wording */
+  $("salesTotal").previousElementSibling.textContent = "Total Sales";
+  $("sellerTotal").previousElementSibling.textContent = "Your Earnings";
+  const ledgerNote = document.querySelector(".earnings-flex").nextElementSibling;
+  document.querySelector(".orders-table th:nth-child(3)").textContent = "Your Earnings";
+  document.querySelector(".payout-deduction-note span").innerHTML =
+    "If admin approves, tap <b>Pay</b> to get an M-Pesa STK push (<b>KES 50 per day</b>). Your product is featured after payment is confirmed. Nothing is deducted from your payout.";
+
+  /* ---------- Sales and earnings: paid orders only ---------- */
+  async function paidSales() {
+    const orders = await getList("/orders");
+    if (!orders) return null;
+    const free = !getUploadInfo(seller).isCommission;
+    return orders
+      .filter(o => (o.seller_phone === seller.phone || String(o.seller_id) === String(seller.id)) && o.payment_status === "paid")
+      .map(o => {
+        const amount = parseFloat(o.amount || 0);
+        const fee = free ? 0 : parseFloat(o.commission_amount || amount * COMMISSION_RATE);
+        return { name: o.product_name || o.item_name || "Item", amount, fee, net: amount - fee, date: o.created_at };
+      });
+  }
+
+  window.loadSellerEarnings = async function () {
+    const sales = await paidSales();
+    if (!sales) return;
+    $("salesTotal").textContent = kes(sales.reduce((t, s) => t + s.amount, 0));
+    $("sellerTotal").textContent = kes(sales.reduce((t, s) => t + s.net, 0));
+    ledgerNote.textContent = getUploadInfo(seller).isCommission
+      ? "A 15% commission is taken from each paid sale. You receive the remaining 85%."
+      : "You are on a subscription, so no commission is taken from your sales.";
+  };
+
+  window.loadPurchasedItems = async function () {
+    const sales = await paidSales();
+    if (!sales) return;
+    $("salesBody").innerHTML = sales.map(s => `
+      <tr>
+        <td><b>${esc(s.name)}</b></td>
+        <td>${kes(s.amount)}</td>
+        <td style="color:#16a34a;font-weight:600;">${kes(s.net)}</td>
+        <td><span class="status-badge status-paid">paid</span></td>
+        <td>${day(s.date)}</td>
+      </tr>`).join("") || `<tr><td colspan="5">${empty("No paid sales yet.")}</td></tr>`;
+  };
+
+  /* ---------- Featured requests: pay by STK push ---------- */
+  window.loadMyFeatureRequests = async function () {
+    const list = await getList(`/seller-feature-requests/${seller.id}`);
+    if (!list) return;
+    $("featureList").innerHTML = list.map(r => {
+      const status = String(r.status || "pending").toLowerCase();
+      const cost = (r.requested_days || 1) * 50;
+      const due = status === "approved" && ["unpaid", "failed"].includes(r.payment_status);
+      return `
+        <div class="fr-history-item">
+          <div>
+            <div class="fr-name">${esc(r.product_name || "Product #" + r.product_id)}</div>
+            <div class="fr-meta">${esc(r.requested_days)} day(s), KES ${cost}, sent ${day(r.created_at)}</div>
+          </div>
+          <span class="fr-status-badge ${esc(status)}">${r.payment_status === "paid" ? "paid" : esc(status)}</span>
+          ${due ? `<button class="upload-btn" onclick="payFeature('${esc(r.id)}', ${cost})">Pay KES ${cost}</button>` : ""}
+        </div>`;
+    }).join("") || empty("You haven't asked to be featured yet.");
+  };
+
+  window.payFeature = async function (requestId, cost) {
+    const phone = prompt(`M-Pesa number to pay KES ${cost}:`, seller.phone || "");
+    if (!phone) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/pay-feature-request`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ request_id: requestId, seller_id: seller.id, phone: phone.trim() })
+      });
+      const data = await res.json().catch(() => ({}));
+      alert(res.ok && data.success
+        ? "Check your phone and enter your M-Pesa PIN."
+        : data.message || data.error || "Could not send the STK push.");
+    } catch (e) {
+      alert("Connection to the server failed. Please try again.");
+    }
+  };
+
+  window.handleRequestFeature = async function (event) {
+    event.preventDefault();
+    const productId = $("boostProductSelect").value;
+    const days = parseInt($("boostDays").value);
+    if (!productId || !(days >= 1)) return alert("Choose a product and at least 1 day.");
+    try {
+      const res = await fetch(`${API_BASE_URL}/request-feature`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ product_id: productId, seller_id: seller.id, requested_days: days, seller_note: $("boostNote").value.trim() || null })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) return alert(data.message || data.error || "Could not send this request.");
+      alert(`Request sent. Once approved, pay KES ${days * 50} by M-Pesa from this tab.`);
+      $("boostNote").value = "";
+      loadMyFeatureRequests();
+    } catch (e) {
+      alert("Connection to the server failed. Please try again.");
+    }
+  };
+
+  /* ---------- Messages from admin ---------- */
+  $("tab-support").insertAdjacentHTML("afterbegin", `
+    <div class="card-box" style="max-width:640px;height:auto;margin-bottom:25px;">
+      <div class="card-title"><i class="fas fa-inbox" style="color:#0077ff;"></i> Messages from Admin</div>
+      <div id="adminMessages">${empty("No messages yet.")}</div>
+    </div>`);
+
+  async function loadAdminMessages() {
+    const list = await getList(`/seller-messages/${seller.id}`);
+    if (!list || !list.length) return;
+    $("adminMessages").innerHTML = list.map(m => `
+      <div class="notif-item">
+        <div>${esc(m.message)}</div>
+        <div class="notif-time">${esc(new Date(m.created_at).toLocaleString())}</div>
+      </div>`).join("");
+    const key = `seenMsgs_${seller.id}`;
+    const seen = JSON.parse(localStorage.getItem(key)) || [];
+    const fresh = list.filter(m => !seen.includes(m.id));
+    if (fresh.length) {
+      localStorage.setItem(key, JSON.stringify(list.map(m => m.id)));
+      appendLocalNotification("Message from Admin", `${fresh.length} new message(s). Open the Support tab.`);
+    }
+  }
+
+  /* ---------- Transaction history ---------- */
+  TAB_NAMES.push("history");
+  $("tabsBar").insertAdjacentHTML("beforeend",
+    `<button class="tab-btn" data-tab="history" onclick="showTab('history')"><i class="fas fa-clock-rotate-left"></i> History</button>`);
+  $("tab-support").insertAdjacentHTML("beforebegin", `
+    <div id="tab-history" class="tab-panel">
+      <div class="purchased-section">
+        <div class="card-title">Transaction History</div>
+        <div class="table-responsive">
+          <table class="orders-table">
+            <thead><tr><th>Date</th><th>Type</th><th>Details</th><th>Amount</th></tr></thead>
+            <tbody id="historyBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>`);
+
+  async function loadHistory() {
+    const [sales, features, others] = await Promise.all([
+      paidSales(),
+      getList(`/seller-feature-requests/${seller.id}`),
+      getList(`/seller-transactions/${seller.id}`) // payouts and subscription payments
+    ]);
+    if (!sales) return;
+    const rows = [];
+    sales.forEach(s => {
+      rows.push({ date: s.date, type: "Sale", details: s.name, amount: s.amount });
+      if (s.fee) rows.push({ date: s.date, type: "Commission", details: s.name, amount: -s.fee });
+    });
+    (features || []).filter(r => r.payment_status === "paid").forEach(r =>
+      rows.push({ date: r.paid_at || r.created_at, type: "Featured fee", details: r.product_name, amount: -(r.requested_days * 50) }));
+    (others || []).forEach(t =>
+      rows.push({ date: t.date, type: t.type, details: t.description, amount: t.amount }));
+    rows.sort((a, b) => new Date(b.date) - new Date(a.date));
+    $("historyBody").innerHTML = rows.map(r => `
+      <tr>
+        <td>${day(r.date)}</td>
+        <td>${esc(r.type)}</td>
+        <td>${esc(r.details)}</td>
+        <td style="font-weight:600;">${kes(r.amount)}</td>
+      </tr>`).join("") || `<tr><td colspan="4">${empty("No transactions yet.")}</td></tr>`;
+  }
+
+  function refresh() {
+    loadSellerEarnings();
+    loadPurchasedItems();
+    loadMyFeatureRequests();
+    loadAdminMessages();
+    loadHistory();
+  }
+  refresh();
+  setInterval(() => { loadAdminMessages(); loadHistory(); }, 10000);
+})();
+  </script>
 </body>
 </html>
