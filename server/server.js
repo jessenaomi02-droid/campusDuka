@@ -209,7 +209,193 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
 app.use(express.json());
+(function () {
+const module = {};
+/* CampusDuka: seller features. Load BEFORE the other routes, so the
+   routes here replace the old ones with the same address. */
+const axios = require("axios");
+const db = require("./db");
 
+const env = k => String(process.env[k] || "").trim().replace(/^["']+|["']+$/g, "").trim();
+const API = process.env.PUBLIC_URL || "https://campusduka-api.onrender.com";
+const DAILY_RATE = 50;
+
+function formatPhone(phone) {
+  let p = String(phone || "").replace(/\D/g, "");
+  if (p.startsWith("0")) p = "254" + p.substring(1);
+  else if (/^[17]\d{8}$/.test(p)) p = "254" + p;
+  return p;
+}
+
+async function stkPush(phone, amount, callback, reference) {
+  const auth = Buffer.from(`${env("CONSUMER_KEY")}:${env("CONSUMER_SECRET")}`).toString("base64");
+  const token = (await axios.get(
+    "https://api.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials",
+    { headers: { Authorization: `Basic ${auth}` } })).data.access_token;
+  const timestamp = new Date(Date.now() + 3 * 3600000).toISOString().replace(/[-:TZ.]/g, "").substring(0, 14);
+  const res = await axios.post("https://api.safaricom.co.ke/mpesa/stkpush/v1/processrequest", {
+    BusinessShortCode: env("BUSINESS_SHORTCODE"),
+    Password: Buffer.from(env("BUSINESS_SHORTCODE") + env("PASSKEY") + timestamp).toString("base64"),
+    Timestamp: timestamp,
+    TransactionType: "CustomerBuyGoodsOnline",
+    Amount: amount,
+    PartyA: phone,
+    PartyB: env("TILL_NUMBER"),
+    PhoneNumber: phone,
+    CallBackURL: callback,
+    AccountReference: reference,
+    TransactionDesc: "Featured listing"
+  }, { headers: { Authorization: `Bearer ${token}` } });
+  return res.data;
+}
+
+async function prepare() {
+  const steps = [
+    `ALTER TABLE feature_requests
+       ADD COLUMN IF NOT EXISTS payment_status VARCHAR(20),
+       ADD COLUMN IF NOT EXISTS amount_paid INTEGER,
+       ADD COLUMN IF NOT EXISTS mpesa_receipt VARCHAR(30),
+       ADD COLUMN IF NOT EXISTS paid_at TIMESTAMP,
+       ADD COLUMN IF NOT EXISTS checkout_request_id TEXT,
+       ADD COLUMN IF NOT EXISTS push_sent_at TIMESTAMP`,
+    `CREATE TABLE IF NOT EXISTS seller_messages(
+       id SERIAL PRIMARY KEY, seller_id INTEGER, message TEXT NOT NULL,
+       created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP)`,
+    /* No commission for subscription sellers, whichever route saves the order */
+    `CREATE OR REPLACE FUNCTION no_commission_for_subscribers() RETURNS trigger AS $$
+     BEGIN
+       IF EXISTS (SELECT 1 FROM sellers WHERE id = NEW.seller_id AND business_model = 'subscription') THEN
+         NEW.commission_amount := 0;
+         NEW.seller_payout := NEW.amount - COALESCE(NEW.delivery_fee, 0);
+       END IF;
+       RETURN NEW;
+     END $$ LANGUAGE plpgsql`,
+    `DROP TRIGGER IF EXISTS subscriber_commission ON orders`,
+    `CREATE TRIGGER subscriber_commission
+       BEFORE INSERT OR UPDATE OF commission_amount, seller_payout ON orders
+       FOR EACH ROW EXECUTE FUNCTION no_commission_for_subscribers()`,
+    /* Correct orders not yet paid out to subscription sellers */
+    `UPDATE orders SET commission_amount = 0 WHERE payout_status = 'pending'
+       AND seller_id IN (SELECT id FROM sellers WHERE business_model = 'subscription')`
+  ];
+  for (const sql of steps) {
+    try { await db.query(sql); }
+    catch (err) { console.log("seller-features setup:", err.message); }
+  }
+}
+
+module.exports = function (app) {
+  prepare();
+
+  const route = (method, path, handler) => app[method](path, async (req, res) => {
+    try { await handler(req, res); }
+    catch (err) {
+      console.error(path, err.response ? err.response.data : err.message);
+      res.status(500).json({ success: false, message: "Something went wrong. Please try again." });
+    }
+  });
+  const fail = (res, code, message) => res.status(code).json({ success: false, message });
+
+  /* Approval no longer features or deducts: the seller pays first */
+  route("put", "/approve-feature-request/:id", async (req, res) => {
+    const r = await db.query(
+      `UPDATE feature_requests SET status='approved', payment_status='unpaid'
+       WHERE id=$1 AND status='pending' RETURNING id`, [req.params.id]);
+    if (!r.rows.length) return fail(res, 404, "Pending request not found");
+    res.json({ success: true, message: "Approved. The seller can now pay by M-Pesa." });
+  });
+
+  /* Admin's direct "feature" button also waits for the seller's payment */
+  route("put", "/feature-product/:id", async (req, res) => {
+    const days = Math.max(1, parseInt(req.body.days, 10) || 1);
+    const r = await db.query(
+      `INSERT INTO feature_requests (product_id, seller_id, requested_days, status, payment_status)
+       SELECT id, seller_id, $2, 'approved', 'unpaid' FROM products WHERE id=$1 RETURNING id`,
+      [req.params.id, days]);
+    if (!r.rows.length) return fail(res, 404, "Product listing not found");
+    res.json({ success: true, message: `Waiting for the seller to pay KES ${days * DAILY_RATE} by M-Pesa.` });
+  });
+
+  route("post", "/pay-feature-request", async (req, res) => {
+    const { request_id, seller_id } = req.body;
+    const phone = formatPhone(req.body.phone);
+    if (!/^254[17]\d{8}$/.test(phone)) return fail(res, 400, "Invalid phone number");
+    /* Claims the request for 60 seconds so two prompts are not sent */
+    const r = await db.query(
+      `UPDATE feature_requests SET push_sent_at=NOW()
+       WHERE id=$1 AND seller_id=$2 AND status='approved' AND payment_status='unpaid'
+         AND (push_sent_at IS NULL OR push_sent_at < NOW() - INTERVAL '60 seconds')
+       RETURNING requested_days`, [request_id, seller_id]);
+    if (!r.rows.length) return fail(res, 400, "Nothing to pay, or a prompt was just sent. Wait a minute.");
+    const amount = (r.rows[0].requested_days || 1) * DAILY_RATE;
+    const data = await stkPush(phone, amount, `${API}/feature-mpesa-callback`, `FEATURE_${request_id}`);
+    await db.query(`UPDATE feature_requests SET checkout_request_id=$1 WHERE id=$2`,
+      [data.CheckoutRequestID, request_id]);
+    res.json({ success: true });
+  });
+
+  route("post", "/feature-mpesa-callback", async (req, res) => {
+    const cb = req.body.Body.stkCallback;
+    if (cb.ResultCode === 0) {
+      const items = (cb.CallbackMetadata && cb.CallbackMetadata.Item) || [];
+      const get = n => (items.find(i => i.Name === n) || {}).Value;
+      const r = await db.query(
+        `UPDATE feature_requests SET payment_status='paid', paid_at=NOW(), amount_paid=$2, mpesa_receipt=$3
+         WHERE checkout_request_id=$1 AND payment_status='unpaid'
+         RETURNING product_id, requested_days`,
+        [cb.CheckoutRequestID, Math.round(get("Amount") || 0), get("MpesaReceiptNumber") || null]);
+      if (r.rows.length) {
+        await db.query(`UPDATE products SET featured=true, featured_days=$1 WHERE id=$2`,
+          [r.rows[0].requested_days, r.rows[0].product_id]);
+      }
+    } else {
+      /* Cancelled or failed: stays unpaid, so the seller can try again */
+      await db.query(`UPDATE feature_requests SET push_sent_at=NULL WHERE checkout_request_id=$1`,
+        [cb.CheckoutRequestID]);
+    }
+    res.json({ ResultCode: 0, ResultDesc: "Accepted" });
+  });
+
+  /* The dashboard's "message admin" form posts here */
+  route("post", "/all-feedback", async (req, res) => {
+    const { name, email, phone, message, type } = req.body;
+    await db.query(
+      `INSERT INTO feedback (user_type, name, email, message, phone, topic) VALUES ('seller',$1,$2,$3,$4,$5)`,
+      [name, email, message, phone, type]);
+    res.json({ success: true });
+  });
+
+  /* Admin to seller. Leave seller_id empty to message every seller. */
+  route("post", "/admin/send-message", async (req, res) => {
+    const message = String(req.body.message || "").trim();
+    if (!message) return fail(res, 400, "Write a message first");
+    await db.query(`INSERT INTO seller_messages (seller_id, message) VALUES ($1,$2)`,
+      [req.body.seller_id || null, message]);
+    res.json({ success: true, message: "Message sent" });
+  });
+
+  route("get", "/seller-messages/:id", async (req, res) => {
+    const r = await db.query(
+      `SELECT id, message, created_at FROM seller_messages
+       WHERE seller_id=$1 OR seller_id IS NULL ORDER BY id DESC LIMIT 50`, [req.params.id]);
+    res.json(r.rows);
+  });
+
+  /* Payouts and subscription payments for the History tab */
+  route("get", "/seller-transactions/:id", async (req, res) => {
+    const r = await db.query(
+      `SELECT created_at AS date, 'Payout' AS type,
+              orders_count || ' order(s), featured fees deducted: KES ' || featured_deduction AS description,
+              net_amount AS amount
+       FROM seller_transfers WHERE seller_id=$1
+       UNION ALL
+       SELECT COALESCE(paid_at, created_at), 'Subscription', plan || ' plan', -amount
+       FROM subscription_payments WHERE seller_id=$1 AND status='paid'`, [req.params.id]);
+    res.json(r.rows);
+  });
+};
+module.exports(app);
+})();
 /* HOME */
 app.get("/", (req, res) => {
   res.send("CampusDuka backend running");
