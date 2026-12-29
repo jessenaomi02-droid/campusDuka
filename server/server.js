@@ -2,6 +2,7 @@ const express = require("express");
 const cors = require("cors");
 const axios = require("axios");
 const db = require("./db");
+const { registerGoogleAuth } = require("./googleAuth");
 const app = express();
 const cloudinary = require("cloudinary").v2;
 const multer = require("multer");
