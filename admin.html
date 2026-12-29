@@ -2842,5 +2842,67 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
   };
 })(); 
     </script>
+    <script>
+(function () {
+  const nativeFetch = window.fetch.bind(window);
+  const getToken = () => sessionStorage.getItem("adminToken") || "";
+
+  document.body.insertAdjacentHTML("beforeend", `
+    <div id="admin-login" style="display:none;position:fixed;inset:0;z-index:9999;background:#0f172a;align-items:center;justify-content:center;padding:16px">
+      <form onsubmit="adminLogin(event)" style="background:#fff;border-radius:16px;padding:28px;width:100%;max-width:340px">
+        <h2 style="font-size:20px;font-weight:700;margin-bottom:4px">CampusDuka Admin</h2>
+        <p style="font-size:13px;color:#64748b;margin-bottom:16px">Enter the admin password to continue.</p>
+        <input id="admin-pass" type="password" placeholder="Password" required
+          style="width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:10px;margin-bottom:10px">
+        <p id="admin-login-error" style="color:#dc2626;font-size:12px;min-height:16px;margin-bottom:8px"></p>
+        <button type="submit" style="width:100%;background:#0077ff;color:#fff;font-weight:700;border-radius:8px;padding:10px">Log in</button>
+      </form>
+    </div>`);
+
+  function showLogin() {
+    document.getElementById("admin-login").style.display = "flex";
+  }
+
+  window.adminLogin = async function (e) {
+    e.preventDefault();
+    const error = document.getElementById("admin-login-error");
+    error.textContent = "";
+    try {
+      const res = await nativeFetch(`${API_BASE_URL}/admin/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: document.getElementById("admin-pass").value })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.token) {
+        sessionStorage.setItem("adminToken", data.token);
+        document.getElementById("admin-pass").value = "";
+        document.getElementById("admin-login").style.display = "none";
+        refreshAllData();
+      } else {
+        error.textContent = data.message || "Could not log in.";
+      }
+    } catch (err) {
+      error.textContent = "Could not reach the server.";
+    }
+  };
+
+  /* Every request to the server now carries the admin token */
+  window.fetch = async function (url, opts = {}) {
+    const isApi = String(url).startsWith(API_BASE_URL);
+    if (isApi && getToken()) {
+      opts = { ...opts, headers: { ...(opts.headers || {}), Authorization: "Bearer " + getToken() } };
+    }
+    const res = await nativeFetch(url, opts);
+    if (isApi && res.status === 401 && !String(url).includes("/admin/login")) {
+      sessionStorage.removeItem("adminToken");
+      showLogin();
+    }
+    return res;
+  };
+
+  if (!getToken()) showLogin();
+})();
+</script>
 </body>
 </html>
