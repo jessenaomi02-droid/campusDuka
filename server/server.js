@@ -209,10 +209,12 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
 app.use(express.json());
+registerGoogleAuth(app, db);
 (function () {
 const module = {};
 const crypto = require("crypto");
 const db = require("./db");
+  const { registerGoogleAuth } = require("./googleAuth");
 
 const ADMIN_PASSWORD = String(process.env.ADMIN_PASSWORD || "");
 const SECRET = String(process.env.TOKEN_SECRET || process.env.ADMIN_PASSWORD || "");
