@@ -51,6 +51,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid #4589be; outline-offs
 .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: #e2e8f0; }
 
 #googleBtn { display: flex; justify-content: center; min-height: 44px; }
+.google-fallback { font-size: 12px; color: #64748b; text-align: center; }
 
 .msg { display: none; padding: 12px 14px; border-radius: 10px; font-size: 13px; line-height: 1.5; margin-bottom: 16px; }
 .msg.info { display: block; background: #e8f3fb; color: #164e63; border: 1px solid #bcd9ee; }
@@ -131,7 +132,7 @@ footer { background: #1f2d3d; border-top: 1px solid #2d3f55; color: #94a3b8; tex
         </div>
 
         <div class="login">
-            Already have an account? <a href="login.html">Log in</a>
+            Already have an account? <a id="loginLink" href="login.html">Log in</a>
         </div>
     </div>
 </div>
@@ -141,20 +142,24 @@ footer { background: #1f2d3d; border-top: 1px solid #2d3f55; color: #94a3b8; tex
 <script>
 // ===== SETTINGS =====
 const API = "https://campusduka-api.onrender.com";
-const GOOGLE_CLIENT_ID = "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com"; // from Google Cloud Console
-const AFTER_GOOGLE_PAGE = "index2.html";   // where Google users go once signed in
+const GOOGLE_CLIENT_ID = "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com";
+const AFTER_GOOGLE_PAGE = "index2.html";
 const LOGIN_PAGE = "login.html";
 
 const $ = id => document.getElementById(id);
 
-// Wake the server now (free Render servers sleep and are slow on first request)
 fetch(API + "/", { mode: "no-cors" }).catch(() => {});
 
-// Keep the ?redirect= target (e.g. checkout.html) through sign up and login
 const _r = new URLSearchParams(location.search).get("redirect");
 const REDIRECT = _r && /^[a-zA-Z0-9_-]+\.html$/.test(_r) ? _r : null;
-const rq = REDIRECT ? "&redirect=" + encodeURIComponent(REDIRECT) : "";
-if (REDIRECT) document.querySelector(".login a").href = LOGIN_PAGE + "?redirect=" + encodeURIComponent(REDIRECT);
+
+function buildAuthUrl(page, extra = {}) {
+    const params = new URLSearchParams(extra);
+    if (REDIRECT) params.set("redirect", REDIRECT);
+    const qs = params.toString();
+    return qs ? `${page}?${qs}` : page;
+}
+$("loginLink").href = buildAuthUrl(LOGIN_PAGE);
 
 function showMessage(text, type) {
     const box = $("message");
@@ -166,7 +171,7 @@ function clearMessage() { $("message").className = "msg"; }
 function goToLogin(email) {
     showMessage("You already have an account with this email. Taking you to log in…", "info");
     setTimeout(() => {
-        window.location.href = LOGIN_PAGE + "?email=" + encodeURIComponent(email) + "&exists=1" + rq;
+        window.location.href = buildAuthUrl(LOGIN_PAGE, { email, exists: "1" });
     }, 1800);
 }
 
@@ -212,7 +217,6 @@ async function checkEmail() {
         if (data.exists) { goToLogin(email); return; }
         showStep2(email);
     } catch (err) {
-        // If the check can't run, let them continue; signup() also catches existing accounts.
         console.error("Email check failed:", err);
         showStep2(email);
     } finally {
@@ -245,7 +249,7 @@ async function signup() {
 
         if (res.ok) {
             showMessage("Account created. Taking you to log in…", "info");
-            setTimeout(() => window.location.href = LOGIN_PAGE + "?email=" + encodeURIComponent(userData.email) + rq, 1200);
+            setTimeout(() => window.location.href = buildAuthUrl(LOGIN_PAGE, { email: userData.email }), 1200);
         } else if (res.status === 409 || /exist|already/i.test(data.message || "")) {
             goToLogin(userData.email);
         } else {
@@ -262,6 +266,10 @@ async function signup() {
 // ===== GOOGLE SIGN-UP =====
 async function handleGoogle(response) {
     clearMessage();
+    if (!response || !response.credential) {
+        showMessage("Google sign-in was cancelled or incomplete.", "error");
+        return;
+    }
     try {
         const res = await fetch(API + "/google-auth", {
             method: "POST",
@@ -269,7 +277,10 @@ async function handleGoogle(response) {
             body: JSON.stringify({ credential: response.credential })
         });
         const data = await res.json();
-        if (!res.ok) { showMessage(data.message || "Google sign-up failed. Please try again.", "error"); return; }
+        if (!res.ok) {
+            showMessage(data.message || "Google sign-up failed. Please try again.", "error");
+            return;
+        }
         if (data.user) localStorage.setItem("user", JSON.stringify(data.user));
         if (data.token) localStorage.setItem("token", data.token);
         showMessage(data.isNew ? "Account created with Google. Taking you in…" : "Welcome back. Taking you in…", "info");
@@ -280,19 +291,34 @@ async function handleGoogle(response) {
     }
 }
 
-window.addEventListener("load", () => {
-    const wait = setInterval(() => {
-        if (window.google && google.accounts) {
-            clearInterval(wait);
-            google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: handleGoogle });
-            google.accounts.id.renderButton($("googleBtn"), {
-                theme: "outline", size: "large", text: "signup_with", shape: "rectangular",
-                width: Math.min(356, $("googleBtn").offsetWidth || 356)
+function initGoogleButton() {
+    if (!GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID.startsWith("YOUR_")) {
+        $("googleBtn").innerHTML = '<p class="google-fallback">Configure GOOGLE_CLIENT_ID to enable Google sign-in.</p>';
+        return;
+    }
+    const start = Date.now();
+    const timer = setInterval(() => {
+        if (window.google?.accounts?.id) {
+            clearInterval(timer);
+            google.accounts.id.initialize({
+                client_id: GOOGLE_CLIENT_ID,
+                callback: handleGoogle
             });
+            google.accounts.id.renderButton($("googleBtn"), {
+                theme: "outline",
+                size: "large",
+                text: "signup_with",
+                shape: "rectangular",
+                width: Math.min(356, $("googleBtn").clientWidth || 356)
+            });
+        } else if (Date.now() - start > 10000) {
+            clearInterval(timer);
+            $("googleBtn").innerHTML = '<p class="google-fallback">Google sign-in unavailable right now.</p>';
         }
     }, 200);
-    setTimeout(() => clearInterval(wait), 10000);
-});
+}
+
+window.addEventListener("load", initGoogleButton);
 </script>
 
 </body>
