@@ -1654,7 +1654,7 @@ function logout() {
     return orders
       .filter(o => (o.seller_phone === seller.phone || String(o.seller_id) === String(seller.id)) && o.payment_status === "paid")
       .map(o => {
-        const amount = parseFloat(o.amount || 0);
+       const amount = parseFloat(o.amount || 0) - parseFloat(o.delivery_fee || 0);
         const fee = free ? 0 : parseFloat(o.commission_amount || amount * COMMISSION_RATE);
         return { name: o.product_name || o.item_name || "Item", amount, fee, net: amount - fee, date: o.created_at };
       });
