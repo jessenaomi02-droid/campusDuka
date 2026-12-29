@@ -211,6 +211,196 @@ app.use(cors({
 app.use(express.json());
 (function () {
 const module = {};
+const crypto = require("crypto");
+const db = require("./db");
+
+const ADMIN_PASSWORD = String(process.env.ADMIN_PASSWORD || "");
+const SECRET = String(process.env.TOKEN_SECRET || process.env.ADMIN_PASSWORD || "");
+
+/* ---------- passwords ---------- */
+function hashPassword(plain) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  return `scrypt$${salt}$${crypto.scryptSync(String(plain), salt, 32).toString("hex")}`;
+}
+function sameText(a, b) {
+  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+const isHashed = s => String(s || "").startsWith("scrypt$");
+function checkPassword(stored, plain) {
+  stored = String(stored || ""); plain = String(plain || "");
+  if (!stored || !plain) return false;
+  if (isHashed(stored)) {
+    const [, salt, key] = stored.split("$");
+    return sameText(key, crypto.scryptSync(plain, salt, 32).toString("hex"));
+  }
+  return sameText(stored, plain); // old plain-text password, upgraded at login
+}
+const safe = row => { if (!row) return row; const { password, ...rest } = row; return rest; };
+
+/* ---------- admin token ---------- */
+function makeToken() {
+  const exp = String(Date.now() + 12 * 3600 * 1000);
+  return exp + "." + crypto.createHmac("sha256", SECRET).update(exp).digest("hex");
+}
+function validToken(token) {
+  if (!SECRET || !token) return false;
+  const [exp, sig] = String(token).split(".");
+  if (!exp || !sig || Number(exp) < Date.now()) return false;
+  return sameText(sig, crypto.createHmac("sha256", SECRET).update(exp).digest("hex"));
+}
+
+/* Everything only the admin page should be able to do */
+const ADMIN_RULES = [
+  ["GET", /^\/(all-users|all-sellers|orders|pending-products|rejected-products|all-feedback|feature-requests|all-ads|mpesa-token|test-cloudinary|setup-extended-features|upgrade-subscriptions|apply-new-commission-to-unpaid-orders)$/],
+  ["GET", /^\/(create|add|update)-[a-z-]+$/],
+  ["POST", /^\/add-ad$/],
+  ["PUT", /^\/mark-all-feedback-read$/],
+  ["PUT", /^\/(approve-product|reject-product|edit-product|update-delivery-status|payout-seller|feature-product|unfeature-product|approve-feature-request|reject-feature-request|toggle-ad|mark-feedback-read)\/[^/]+$/],
+  ["DELETE", /^\/(delete-user|delete-seller|delete-product|delete-order|delete-ad|delete-feedback)\/[^/]+$/]
+];
+
+module.exports = function (app) {
+  app.set("trust proxy", 1);
+
+  app.use((req, res, next) => {
+    if (req.method === "OPTIONS") return next();
+    const p = req.path;
+    const adminOnly = (p.startsWith("/admin/") && p !== "/admin/login") ||
+      ADMIN_RULES.some(([m, re]) => m === req.method && re.test(p));
+    if (!adminOnly) return next();
+    const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+    if (validToken(token)) return next();
+    res.status(401).json({ success: false, message: "Admin login required" });
+  });
+
+  const route = (method, path, handler) => app[method](path, async (req, res) => {
+    try { await handler(req, res); }
+    catch (err) {
+      console.error(path, err.message);
+      const dup = err.code === "23505";
+      const msg = dup ? "This email is already registered." : "Something went wrong. Please try again.";
+      res.status(dup ? 409 : 500).json({ success: false, error: msg, message: msg });
+    }
+  });
+  const fail = (res, code, msg) => res.status(code).json({ success: false, error: msg, message: msg });
+
+  /* ---------- admin login (5 tries per 10 minutes) ---------- */
+  const tries = new Map();
+  app.post("/admin/login", (req, res) => {
+    if (!ADMIN_PASSWORD) return fail(res, 500, "ADMIN_PASSWORD is not set on the server.");
+    let t = tries.get(req.ip);
+    if (!t || Date.now() > t.reset) t = { n: 0, reset: Date.now() + 600000 };
+    tries.set(req.ip, t);
+    if (t.n >= 5) return fail(res, 429, "Too many attempts. Try again in 10 minutes.");
+    if (!sameText((req.body && req.body.password) || "", ADMIN_PASSWORD)) {
+      t.n++;
+      return fail(res, 401, "Wrong password");
+    }
+    tries.delete(req.ip);
+    res.json({ success: true, token: makeToken() });
+  });
+
+  /* ---------- buyers ---------- */
+  route("post", "/signup", async (req, res) => {
+    const { fullname, email, phone, password } = req.body;
+    if (!email || String(password || "").length < 6) return fail(res, 400, "Enter an email and a password of at least 6 characters.");
+    await db.query(`INSERT INTO users (fullname,email,phone,password) VALUES($1,$2,$3,$4)`,
+      [fullname, String(email).trim(), phone, hashPassword(password)]);
+    res.json({ success: true, message: "User created" });
+  });
+
+  route("post", "/login", async (req, res) => {
+    const r = await db.query(`SELECT * FROM users WHERE LOWER(email)=LOWER($1)`, [String(req.body.email || "").trim()]);
+    const u = r.rows[0];
+    if (!u || !checkPassword(u.password, req.body.password))
+      return res.json({ success: false, message: "Invalid email or password" });
+    if (!isHashed(u.password))
+      await db.query(`UPDATE users SET password=$1 WHERE id=$2`, [hashPassword(req.body.password), u.id]);
+    res.json({ success: true, message: "Login successful", user: safe(u) });
+  });
+
+  /* ---------- sellers ---------- */
+  route("post", "/seller-register", async (req, res) => {
+    const { name, email, phone, password, seller_type, business_model, subscription_plan } = req.body;
+    if (!email || String(password || "").length < 6) return fail(res, 400, "Enter an email and a password of at least 6 characters.");
+    await db.query(
+      `INSERT INTO sellers (name, email, phone, password, seller_type, business_model, subscription_plan)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [name, String(email).trim(), phone, hashPassword(password), seller_type, business_model, subscription_plan || "free"]);
+    res.json({ success: true, message: "Account created" });
+  });
+
+  route("post", "/seller-login", async (req, res) => {
+    const r = await db.query(`SELECT * FROM sellers WHERE LOWER(email)=LOWER($1)`, [String(req.body.email || "").trim()]);
+    const s = r.rows[0];
+    if (!s || !checkPassword(s.password, req.body.password))
+      return res.json({ success: false, message: "Invalid credentials" });
+    if (!isHashed(s.password))
+      await db.query(`UPDATE sellers SET password=$1 WHERE id=$2`, [hashPassword(req.body.password), s.id]);
+    res.json({ success: true, message: "Login successful", seller: safe(s) });
+  });
+
+  /* ---------- lists and details, never with passwords ---------- */
+  route("get", "/all-users", async (req, res) => {
+    const r = await db.query(`SELECT * FROM users ORDER BY id DESC`);
+    res.json(r.rows.map(safe));
+  });
+  route("get", "/all-sellers", async (req, res) => {
+    const r = await db.query(`SELECT * FROM sellers ORDER BY id DESC`);
+    res.json(r.rows.map(safe));
+  });
+  route("get", "/seller-details/:id", async (req, res) => {
+    const seller = await db.query(`SELECT * FROM sellers WHERE id=$1`, [req.params.id]);
+    const products = await db.query(`SELECT * FROM products WHERE seller_id=$1 ORDER BY id DESC`, [req.params.id]);
+    const orders = await db.query(`SELECT * FROM orders WHERE seller_id=$1 ORDER BY id DESC`, [req.params.id]);
+    res.json({ seller: safe(seller.rows[0]), products: products.rows, orders: orders.rows });
+  });
+
+  /* The dashboard reads only this seller's own orders, never everyone's */
+  route("get", "/seller-orders/:id", async (req, res) => {
+    const r = await db.query(
+      `SELECT o.id, o.seller_id, o.amount, o.delivery_fee, o.commission_amount, o.seller_payout,
+              o.payment_status, o.created_at, p.name AS product_name
+       FROM orders o LEFT JOIN products p ON o.product_id = p.id
+       WHERE o.seller_id = $1 ORDER BY o.id DESC`, [req.params.id]);
+    res.json(r.rows);
+  });
+
+  /* A plan can only be set after a real, confirmed payment */
+  route("put", "/upgrade-plan/:seller_id", async (req, res) => {
+    const plan = String(req.body.plan || "").toLowerCase();
+    const paid = await db.query(
+      `SELECT 1 FROM subscription_payments
+       WHERE seller_id=$1 AND plan=$2 AND status='paid'
+         AND COALESCE(paid_at, created_at) > NOW() - INTERVAL '2 hours' LIMIT 1`,
+      [req.params.seller_id, plan]);
+    if (!paid.rows.length) return fail(res, 403, "No confirmed payment found for this plan.");
+    const expiry = new Date(); expiry.setDate(expiry.getDate() + 30);
+    await db.query(`UPDATE sellers SET subscription_plan=$1, subscription_expiry=$2 WHERE id=$3`,
+      [plan, expiry, req.params.seller_id]);
+    res.json({ success: true, message: `Plan upgraded to ${plan}` });
+  });
+
+  /* Optional: scramble every old plain-text password in one go.
+     Set HASH_ALL_PASSWORDS=yes on Render for one deploy, then remove it. */
+  if (process.env.HASH_ALL_PASSWORDS === "yes") {
+    (async () => {
+      for (const table of ["users", "sellers"]) {
+        try {
+          const rows = await db.query(`SELECT id, password FROM ${table} WHERE password IS NOT NULL AND password <> '' AND password NOT LIKE 'scrypt$%'`);
+          for (const r of rows.rows) await db.query(`UPDATE ${table} SET password=$1 WHERE id=$2`, [hashPassword(r.password), r.id]);
+          console.log(`Hashed ${rows.rows.length} password(s) in ${table}`);
+        } catch (err) { console.log("Could not hash " + table + ":", err.message); }
+      }
+    })();
+  }
+};
+
+module.exports(app);
+})();
+(function () {
+const module = {};
 /* CampusDuka: seller features. Load BEFORE the other routes, so the
    routes here replace the old ones with the same address. */
 const axios = require("axios");
