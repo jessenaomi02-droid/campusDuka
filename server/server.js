@@ -645,7 +645,22 @@ app.get("/setup-extended-features", async (req, res) => {
     res.status(500).send(err.message);
   }
 });
-
+app.get("/setup-google-auth", async (req, res) => {
+  try {
+    await db.query(`
+      ALTER TABLE users
+        ADD COLUMN IF NOT EXISTS google_id TEXT UNIQUE,
+        ADD COLUMN IF NOT EXISTS auth_provider TEXT DEFAULT 'local';
+    `);
+    await db.query(`
+      ALTER TABLE users
+        ALTER COLUMN password DROP NOT NULL;
+    `);
+    res.send("Google auth columns added to users table!");
+  } catch (err) {
+    res.status(500).send(err.message);
+  }
+});
 /* USERS TABLE */
 app.get("/create-users", async (req, res) => {
   try {
