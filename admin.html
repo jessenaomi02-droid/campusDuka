@@ -2770,5 +2770,77 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
             }
         }
     </script>
+    <script>
+       /* CampusDuka admin additions: message sellers + featured wording */
+(function () {
+  const banner = document.querySelector("#messages > div");
+  banner.insertAdjacentHTML("afterend", `
+    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 space-y-3">
+      <h3 class="font-bold text-gray-800"><i class="fa-solid fa-paper-plane text-indigo-500 mr-2"></i>Message a seller</h3>
+      <select id="msg-seller" class="w-full border border-gray-300 rounded-lg p-2.5 bg-white text-sm">
+        <option value="">All sellers</option>
+      </select>
+      <textarea id="msg-text" rows="3" placeholder="Write your message..." class="w-full border border-gray-300 rounded-lg p-2.5 text-sm"></textarea>
+      <button onclick="sendSellerMessage()" class="btn btn-send"><i class="fa-solid fa-paper-plane"></i> Send message</button>
+    </div>`);
+
+  async function loadSellerOptions() {
+    try {
+      const sellers = await fetch(`${API_BASE_URL}/all-sellers`).then(r => r.json());
+      const select = document.getElementById("msg-seller");
+      const chosen = select.value;
+      select.innerHTML = '<option value="">All sellers</option>' + sellers.map(s =>
+        `<option value="${s.id}">${esc(s.store_name || s.name || "Seller")} (#${s.id})</option>`).join("");
+      select.value = chosen;
+    } catch (e) {}
+  }
+  loadSellerOptions();
+
+  window.sendSellerMessage = async function () {
+    const message = document.getElementById("msg-text").value.trim();
+    const sellerId = document.getElementById("msg-seller").value;
+    if (!message) return alert("Write a message first.");
+    if (!sellerId && !confirm("Send this message to ALL sellers?")) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/send-message`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ seller_id: sellerId || null, message })
+      });
+      const data = await res.json().catch(() => ({}));
+      alert(res.ok && data.success ? "Message sent." : data.message || "Could not send the message.");
+      if (res.ok) document.getElementById("msg-text").value = "";
+    } catch (e) {
+      alert("Could not reach the server.");
+    }
+  };
+
+  /* Featured wording now matches how it works */
+  document.querySelector("#featured-manager p.text-indigo-200").textContent =
+    "Approve seller requests to be featured. After approval the seller pays KES 50 per day by M-Pesa, and the product goes live once payment is confirmed. Nothing is taken from payouts.";
+
+  window.handleFeatureProduct = async function (e) {
+    e.preventDefault();
+    const productId = document.getElementById("feature-product-select").value;
+    const days = parseInt(document.getElementById("feature-duration").value);
+    if (!productId || !days) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/feature-product/${productId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ days })
+      });
+      const data = await res.json().catch(() => ({}));
+      alert(data.message || (res.ok ? "Done." : "Failed to feature this product."));
+      if (res.ok) {
+        document.getElementById("feature-form").reset();
+        refreshAllData();
+      }
+    } catch (err) {
+      alert("Error connecting to backend server.");
+    }
+  };
+})(); 
+    </script>
 </body>
 </html>
