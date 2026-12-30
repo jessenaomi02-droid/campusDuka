@@ -1,9 +1,20 @@
 const crypto = require("crypto");
 const { OAuth2Client } = require("google-auth-library");
 
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const TOKEN_SECRET = process.env.JWT_SECRET || process.env.SESSION_SECRET;
-const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
+
+let cachedClient = null;
+let cachedClientId = null;
+
+function getGoogleClient() {
+  const clientId = (process.env.GOOGLE_CLIENT_ID || "").trim();
+  if (!clientId) return null;
+  if (!cachedClient || cachedClientId !== clientId) {
+    cachedClient = new OAuth2Client(clientId);
+    cachedClientId = clientId;
+  }
+  return cachedClient;
+}
 
 function signSessionToken(payload) {
   if (!TOKEN_SECRET) {
@@ -27,46 +38,54 @@ function normalizeKenyanPhone(input) {
 
 function registerGoogleAuth(app, pool) {
   app.post("/google-auth", async (req, res) => {
+    const clientId = (process.env.GOOGLE_CLIENT_ID || "").trim();
+    const googleClient = getGoogleClient();
+
+    if (!googleClient) {
+      return res.status(500).json({ message: "Server GOOGLE_CLIENT_ID is not configured." });
+    }
+
+    const {
+      credential,
+      phone: rawPhone,
+      role: rawRole,
+      mode = "signup",
+      name: customName,
+      seller_type = "student",
+      business_model = "subscription",
+      subscription_plan,
+      requested_plan = null,
+      commission_rate,
+    } = req.body || {};
+
+    if (!credential) {
+      return res.status(400).json({ message: "Missing Google credential." });
+    }
+
+    let payload;
     try {
-      const {
-        credential,
-        phone: rawPhone,
-        role: rawRole,
-        mode = "signup",
-        name: customName,
-        seller_type = "student",
-        business_model = "subscription",
-        subscription_plan,
-        requested_plan = null,
-        commission_rate,
-      } = req.body || {};
-
-      if (!credential) {
-        return res.status(400).json({ message: "Missing Google credential." });
-      }
-      if (!GOOGLE_CLIENT_ID) {
-        return res.status(500).json({ message: "Server GOOGLE_CLIENT_ID is not configured." });
-      }
-
-      const role = rawRole === "seller" ? "seller" : "buyer";
-      const phone = normalizeKenyanPhone(rawPhone);
-      const hasValidPhone = /^254[17]\d{8}$/.test(phone);
-
       const ticket = await googleClient.verifyIdToken({
         idToken: credential,
-        audience: GOOGLE_CLIENT_ID,
+        audience: clientId,
       });
-      const payload = ticket.getPayload();
+      payload = ticket.getPayload();
+    } catch (err) {
+      console.error("Google ID token verification failed:", err.message);
+      return res.status(401).json({ message: "Invalid or expired Google token." });
+    }
 
-      if (!payload || !payload.email || !payload.email_verified) {
-        return res.status(401).json({ message: "Google email is not verified." });
-      }
+    if (!payload || !payload.email || !payload.email_verified) {
+      return res.status(401).json({ message: "Google email is not verified." });
+    }
 
-      const email = payload.email.trim().toLowerCase();
-      const fullname = (customName || payload.name || email.split("@")[0]).trim();
-      const googleId = payload.sub;
+    const role = rawRole === "seller" ? "seller" : "buyer";
+    const phone = normalizeKenyanPhone(rawPhone);
+    const hasValidPhone = /^254[17]\d{8}$/.test(phone);
+    const email = payload.email.trim().toLowerCase();
+    const fullname = (customName || payload.name || email.split("@")[0]).trim();
+    const googleId = payload.sub;
 
-      // ---------------- SELLER FLOW ----------------
+    try {
       if (role === "seller") {
         const existingSeller = await pool.query(
           "SELECT * FROM sellers WHERE LOWER(email) = $1 LIMIT 1",
@@ -85,7 +104,6 @@ function registerGoogleAuth(app, pool) {
               message: "No seller account found for this Google account. Please register first.",
             });
           }
-
           if (!hasValidPhone) {
             return res.status(400).json({
               message: "Please enter a valid mobile number (e.g. 0712345678) before continuing with Google.",
@@ -94,9 +112,7 @@ function registerGoogleAuth(app, pool) {
 
           const model = business_model === "commission" ? "commission" : "subscription";
           const plan = subscription_plan || (model === "commission" ? "commission" : "free");
-          const rate = typeof commission_rate === "number"
-            ? commission_rate
-            : (model === "commission" ? 15 : 0);
+          const rate = typeof commission_rate === "number" ? commission_rate : (model === "commission" ? 15 : 0);
 
           const insertedSeller = await pool.query(
             `INSERT INTO sellers (
@@ -112,13 +128,11 @@ function registerGoogleAuth(app, pool) {
           isNew = true;
         } else {
           seller = existingSeller.rows[0];
-
           if (!seller.phone && !hasValidPhone) {
             return res.status(400).json({
               message: "Please enter a valid mobile number (e.g. 0712345678) before continuing with Google.",
             });
           }
-
           if (!seller.google_id || (!seller.phone && hasValidPhone)) {
             const updatedSeller = await pool.query(
               `UPDATE sellers
@@ -134,7 +148,6 @@ function registerGoogleAuth(app, pool) {
         }
 
         const token = signSessionToken({ sub: seller.id, email: seller.email, role: "seller" });
-
         return res.status(200).json({
           success: true,
           isNew,
@@ -151,7 +164,6 @@ function registerGoogleAuth(app, pool) {
         });
       }
 
-      // ---------------- BUYER / USER FLOW ----------------
       const existing = await pool.query(
         "SELECT id, fullname, email, phone, google_id, auth_provider FROM users WHERE LOWER(email) = $1 LIMIT 1",
         [email]
@@ -169,7 +181,6 @@ function registerGoogleAuth(app, pool) {
             message: "No account found for this Google profile. Please sign up first.",
           });
         }
-
         if (!hasValidPhone) {
           return res.status(400).json({
             message: "Please enter a valid mobile number (e.g. 0712345678) before continuing with Google.",
@@ -186,13 +197,11 @@ function registerGoogleAuth(app, pool) {
         isNew = true;
       } else {
         user = existing.rows[0];
-
         if (!user.phone && !hasValidPhone) {
           return res.status(400).json({
             message: "Please enter a valid mobile number (e.g. 0712345678) before continuing with Google.",
           });
         }
-
         if (!user.google_id || (!user.phone && hasValidPhone)) {
           const updated = await pool.query(
             `UPDATE users
@@ -208,7 +217,6 @@ function registerGoogleAuth(app, pool) {
       }
 
       const token = signSessionToken({ sub: user.id, email: user.email, role: "buyer" });
-
       return res.status(200).json({
         success: true,
         isNew,
@@ -223,8 +231,8 @@ function registerGoogleAuth(app, pool) {
         },
       });
     } catch (err) {
-      console.error("POST /google-auth error:", err);
-      return res.status(401).json({ message: "Google sign-in verification failed." });
+      console.error("POST /google-auth database/session error:", err);
+      return res.status(500).json({ message: "Failed to save Google account session." });
     }
   });
 }
