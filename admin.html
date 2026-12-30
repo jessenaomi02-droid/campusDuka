@@ -2904,5 +2904,66 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
   if (!getToken()) showLogin();
 })();
 </script>
+    <!-- Ad picture upload -->
+<script>
+(function () {
+  document.querySelector('#add-ad-form button[type="submit"]').insertAdjacentHTML("beforebegin", `
+    <div>
+      <label class="block text-xs font-semibold text-gray-500 uppercase mb-1">Ad picture (wide, e.g. 1200 x 400)</label>
+      <input type="file" id="ad-image" accept="image/*" class="w-full border border-gray-300 rounded-lg p-2.5 text-sm">
+      <img id="ad-preview" class="hidden mt-2 w-full rounded-lg" alt="Ad preview">
+    </div>`);
+
+  const input = document.getElementById("ad-image");
+  const preview = document.getElementById("ad-preview");
+  input.addEventListener("change", () => {
+    const file = input.files[0];
+    preview.classList.toggle("hidden", !file);
+    if (file) preview.src = URL.createObjectURL(file);
+  });
+
+  window.handleAddAd = async function (event) {
+    event.preventDefault();
+    const form = document.getElementById("add-ad-form");
+    const button = form.querySelector('button[type="submit"]');
+    const value = id => document.getElementById(id).value;
+    button.disabled = true;
+    button.textContent = "Uploading...";
+    try {
+      let image_url = null;
+      if (input.files[0]) {
+        const data = new FormData();
+        data.append("image", input.files[0]);
+        const upload = await fetch(`${API_BASE_URL}/upload-image`, { method: "POST", body: data });
+        const result = await upload.json();
+        if (!result.success) throw new Error("The picture could not be uploaded.");
+        image_url = result.url;
+      }
+      const res = await fetch(`${API_BASE_URL}/add-ad`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: value("ad-title"),
+          description: value("ad-description"),
+          cta_text: value("ad-cta-text") || "Learn More",
+          cta_link: value("ad-cta-link"),
+          placement: value("ad-placement"),
+          image_url
+        })
+      });
+      if (!res.ok) throw new Error("The server could not save this ad.");
+      form.reset();
+      preview.classList.add("hidden");
+      fetchAds();
+      alert("Ad added.");
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      button.disabled = false;
+      button.textContent = "Add Ad to Homepage";
+    }
+  };
+})();
+</script>
 </body>
 </html>
