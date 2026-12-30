@@ -1449,6 +1449,81 @@ function closeQuickView() {
 })();
 </script>
 
-  
+  <!-- Welcome panel and rotating deal -->
+<style>
+#sideLeft,#sideRight{background:#fff;color:var(--charcoal);border-radius:18px;padding:16px;text-align:left;box-shadow:0 8px 22px rgba(0,0,0,.18)}
+#sideLeft h3,#sideRight h3{font-size:17px;margin-bottom:10px}
+.quick{display:flex;flex-wrap:wrap;gap:8px}
+.quick a{background:#eef4f8;border-radius:20px;padding:8px 12px;font-size:13px;font-weight:600}
+#dealBody img{width:100%;height:150px;object-fit:cover;border-radius:12px}
+#dealBody b{display:block;margin-top:8px;font-size:14px}
+#dealBody button{width:100%;margin-top:8px}
+#sideRow{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:92%;margin:18px auto 0}
+@media(max-width:600px){#sideRow{grid-template-columns:1fr}}
+@media(min-width:1100px){
+  #sideRow{display:none}
+  #hero #sideLeft,#hero #sideRight{position:absolute;top:24px;width:240px;z-index:4}
+  #hero #sideLeft{left:16px}
+  #hero #sideRight{right:16px}
+  #hero .hero-img{left:272px;width:calc(100% - 544px)}
+}
+</style>
+
+<script>
+(function () {
+  const hero = document.getElementById("hero");
+  const row = document.createElement("div");
+  row.id = "sideRow";
+  hero.after(row);
+
+  const left = document.createElement("div");
+  left.id = "sideLeft";
+  left.innerHTML = `<h3>What do you need today?</h3><div class="quick">
+    <a href="products.html?category=Electronics">Electronics</a>
+    <a href="products.html?category=Clothes">Clothes</a>
+    <a href="products.html?category=Study%20Materials">Study materials</a>
+    <a href="food.html">Fast food</a>
+    <a href="events.html">Events</a></div>`;
+
+  const right = document.createElement("div");
+  right.id = "sideRight";
+  right.innerHTML = `<h3>Deal of the moment</h3><div id="dealBody">Loading...</div>`;
+
+  const wide = matchMedia("(min-width:1100px)");
+  const place = () => (wide.matches ? hero : row).append(left, right);
+  wide.addEventListener("change", place);
+  place();
+
+  let deals = [], n = 0;
+  function show() {
+    const p = deals[n % deals.length];
+    const image = (p.images && p.images[0]) || p.image || "images/placeholder.jpg";
+    const sizes = normSizes(p.sizes), colors = normColors(p.colors);
+    const needsChoice = sizes.length > 0 || colors.length > 0;
+    featuredMap[p.id] = { id: p.id, seller_id: p.seller_id, name: p.name, description: p.description, price: p.price, category: p.category, image, sizes, colors, needsChoice };
+    const id = Number(p.id);
+    document.getElementById("dealBody").innerHTML = `
+      <img src="${esc(image)}" alt="${esc(p.name)}">
+      <b>${esc(p.name)}</b>
+      <div class="product-price">KES ${esc(p.price)}</div>
+      <button class="card-action-btn cart-btn" onclick="${needsChoice ? `openQuickView(${id})` : `addFeatured(${id}, this)`}">${needsChoice ? "Choose options" : "Add to cart"}</button>`;
+  }
+
+  async function load() {
+    try {
+      const all = await (await fetch(`${API}/products`)).json();
+      const items = all.filter(p => String(p.category || "").toLowerCase() !== "events");
+      const featured = items.filter(p => p.featured === true || p.featured === "true");
+      deals = featured.length ? featured : items.slice(0, 6);
+      if (deals.length) show();
+      else document.getElementById("dealBody").textContent = "New deals coming soon.";
+    } catch (e) {
+      setTimeout(load, 8000);
+    }
+  }
+  load();
+  setInterval(() => { if (deals.length > 1 && !right.matches(":hover")) { n++; show(); } }, 6000);
+})();
+</script>
 </body>
 </html>
