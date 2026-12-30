@@ -14,7 +14,7 @@
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 
 <style>
-* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Poppins', sans-serif; }
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Poppins', sans-serif; }
 body { background: #f8fafc; color: #1f2d3d; display: flex; flex-direction: column; min-height: 100vh; }
 
 .navbar { position: sticky; top: 0; z-index: 1100; display: flex; justify-content: center; align-items: center; padding: 16px 5%; background: #1f2d3d; border-bottom: 2px solid #164e63; box-shadow: 0 4px 15px rgba(0,0,0,0.15); min-height: 77px; }
@@ -29,7 +29,7 @@ body { background: #f8fafc; color: #1f2d3d; display: flex; flex-direction: colum
 .container h2 { text-align: center; font-size: 24px; font-weight: 700; margin-bottom: 22px; }
 
 svg.ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.input-wrapper { position: relative; margin-bottom: 16px; }
+.input-wrapper { position: relative; margin-bottom: 14px; }
 .left-icon { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: #94a3b8; }
 .toggle-password { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); color: #94a3b8; cursor: pointer; }
 .toggle-password:hover { color: #4589be; }
@@ -37,6 +37,11 @@ svg.ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-wid
 input { width: 100%; padding: 13px 45px; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 14px; outline: none; background: #f8fafc; color: #1f2d3d; transition: border-color .2s, box-shadow .2s, background .2s; }
 input::placeholder { color: #94a3b8; }
 input:focus { background: #fff; border-color: #164e63; box-shadow: 0 0 0 4px rgba(22,78,99,0.15); }
+
+.phone-gate-label { display: block; font-size: 12px; font-weight: 600; color: #164e63; margin-bottom: 6px; }
+.phone-hint { font-size: 12px; color: #64748b; margin: -6px 0 12px; }
+#googleBtnWrap { opacity: 0.45; pointer-events: none; transition: opacity 0.2s; }
+#googleBtn { display: flex; justify-content: center; min-height: 44px; }
 
 button.submit-btn { width: 100%; padding: 14px; background: #164e63; color: #fff; border: none; border-radius: 10px; font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 6px; box-shadow: 0 4px 14px rgba(22,78,99,0.3); transition: background .2s, transform .2s; }
 button.submit-btn:hover { background: #1f6b88; transform: translateY(-2px); }
@@ -46,7 +51,6 @@ button:focus-visible, a:focus-visible { outline: 3px solid #4589be; outline-offs
 
 .divider { display: flex; align-items: center; gap: 12px; color: #94a3b8; font-size: 13px; margin: 20px 0; }
 .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: #e2e8f0; }
-#googleBtn { display: flex; justify-content: center; min-height: 44px; }
 
 .msg { display: none; padding: 12px 14px; border-radius: 10px; font-size: 13px; line-height: 1.5; margin-bottom: 16px; }
 .msg.info { display: block; background: #e8f3fb; color: #164e63; border: 1px solid #bcd9ee; }
@@ -64,6 +68,7 @@ footer { background: #1f2d3d; border-top: 1px solid #2d3f55; color: #94a3b8; tex
 <!-- Icon sprite (replaces the heavy Font Awesome download) -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-mail" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><polyline points="22,6 12,13 2,6"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></symbol>
@@ -83,7 +88,16 @@ footer { background: #1f2d3d; border-top: 1px solid #2d3f55; color: #94a3b8; tex
 
         <div class="msg" id="message" role="alert"></div>
 
-        <div id="googleBtn"></div>
+        <label class="phone-gate-label" for="googlePhone">Mobile number (required before Google sign-in)</label>
+        <div class="input-wrapper">
+            <svg class="ic left-icon"><use href="#i-phone"/></svg>
+            <input type="tel" id="googlePhone" placeholder="0712 345 678 or 254712345678" autocomplete="tel" required>
+        </div>
+        <p class="phone-hint">Enter a valid Kenyan mobile number to enable Google login.</p>
+
+        <div id="googleBtnWrap">
+            <div id="googleBtn"></div>
+        </div>
         <div class="divider">or log in with email</div>
 
         <div class="input-wrapper">
@@ -108,7 +122,7 @@ footer { background: #1f2d3d; border-top: 1px solid #2d3f55; color: #94a3b8; tex
 
 <script>
 const API = "https://campusduka-api.onrender.com";
-const GOOGLE_CLIENT_ID = "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com"; // same ID as signup.html
+const GOOGLE_CLIENT_ID = "950015201522-dp92k0qtgkvhf7qrrsqtulqh6emgi0om.apps.googleusercontent.com";
 const $ = id => document.getElementById(id);
 
 // Wake the server now (free Render servers sleep and are slow on first request)
@@ -121,15 +135,46 @@ const AFTER_LOGIN = REDIRECT || "index2.html";
 
 function showMessage(text, type) { const b = $("message"); b.textContent = text; b.className = "msg " + type; }
 
+function buildSignupUrl(extra = {}) {
+    const params = new URLSearchParams();
+    if (REDIRECT) params.set("redirect", REDIRECT);
+    for (const [k, v] of Object.entries(extra)) {
+        if (v) params.set(k, v);
+    }
+    const qs = params.toString();
+    return qs ? `signup.html?${qs}` : "signup.html";
+}
+
 // Keep the redirect target on the Sign Up link
-if (REDIRECT) document.querySelector(".signup a").href = "signup.html?redirect=" + encodeURIComponent(REDIRECT);
+if (REDIRECT) document.querySelector(".signup a").href = buildSignupUrl();
 
 // Coming from sign up: prefill email and explain why they're here
 (function () {
     const p = new URLSearchParams(location.search);
     if (p.get("email")) { $("email").value = p.get("email"); $("password").focus(); }
     if (p.get("exists") === "1") showMessage("You already have an account with this email. Please log in.", "info");
+    if (p.get("notFound") === "1") showMessage("No account found for that Google profile. Please sign up first.", "info");
 })();
+
+function normalizeKenyanPhone(val) {
+    let cleaned = String(val || "").replace(/[\s\-()]/g, "").trim();
+    if (cleaned.startsWith("+")) cleaned = cleaned.slice(1);
+    if (cleaned.startsWith("0")) cleaned = "254" + cleaned.slice(1);
+    return cleaned;
+}
+
+function isValidKenyanPhone(val) {
+    return /^254[17]\d{8}$/.test(normalizeKenyanPhone(val));
+}
+
+function syncGoogleGate() {
+    const valid = isValidKenyanPhone($("googlePhone").value);
+    $("googleBtnWrap").style.opacity = valid ? "1" : "0.45";
+    $("googleBtnWrap").style.pointerEvents = valid ? "auto" : "none";
+}
+
+$("googlePhone").addEventListener("input", syncGoogleGate);
+syncGoogleGate();
 
 function togglePasswordVisibility() {
     const input = $("password"), show = input.type === "password";
@@ -141,6 +186,16 @@ function finish(data) {
     if (data.user) localStorage.setItem("user", JSON.stringify(data.user));
     if (data.token) localStorage.setItem("token", data.token);
     window.location = AFTER_LOGIN;
+}
+
+function redirectToSignup(prefillPhone, email) {
+    showMessage("No account found. Redirecting you to Sign up…", "info");
+    const target = buildSignupUrl({
+        phone: prefillPhone ? normalizeKenyanPhone(prefillPhone) : "",
+        email: email || "",
+        fromLogin: "1"
+    });
+    setTimeout(() => { window.location.href = target; }, 900);
 }
 
 async function login() {
@@ -156,6 +211,10 @@ async function login() {
         });
         const data = await res.json();
         if (data.success) { finish(data); return; }
+        if (data.userNotFound || res.status === 404 || /no account|not found|does not exist/i.test(data.message || "")) {
+            redirectToSignup($("googlePhone").value, userData.email);
+            return;
+        }
         showMessage(data.message || "Login failed. Check your details and try again.", "error");
     } catch (err) {
         console.error("Error during login:", err);
@@ -166,14 +225,37 @@ async function login() {
 $("password").addEventListener("keydown", e => { if (e.key === "Enter") login(); });
 
 async function handleGoogle(response) {
+    const rawPhone = $("googlePhone").value.trim();
+    if (!isValidKenyanPhone(rawPhone)) {
+        showMessage("Enter a valid Kenyan mobile number (e.g. 0712345678) before continuing with Google.", "error");
+        $("googlePhone").focus();
+        return;
+    }
+
+    const phone = normalizeKenyanPhone(rawPhone);
     try {
         const res = await fetch(API + "/google-auth", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ credential: response.credential })
+            body: JSON.stringify({
+                credential: response.credential,
+                phone,
+                mode: "login"
+            })
         });
         const data = await res.json();
-        if (!res.ok) { showMessage(data.message || "Google login failed. Please try again.", "error"); return; }
+        if (!res.ok) {
+            if (data.userNotFound || res.status === 404 || /no account|not found|sign up first/i.test(data.message || "")) {
+                redirectToSignup(phone, data.email || "");
+                return;
+            }
+            showMessage(data.message || "Google login failed. Please try again.", "error");
+            return;
+        }
+        if (data.isNew) {
+            redirectToSignup(phone, data.user?.email || "");
+            return;
+        }
         finish(data);
     } catch (err) {
         console.error("Google auth error:", err);
