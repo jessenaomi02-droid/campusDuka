@@ -2790,7 +2790,18 @@ db.query(`
   .catch(err => console.log("Could not ensure products variant columns:", err.message));
 
 db.query(`ALTER TABLE ads ADD COLUMN IF NOT EXISTS image_url TEXT`).catch(err => console.log(err.message));
+db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS deal_of_day BOOLEAN DEFAULT FALSE`)
+  .catch(err => console.log(err.message));
 
+app.put("/admin/deal", async (req, res) => {
+  try {
+    await db.query(`UPDATE products SET deal_of_day = COALESCE(id = $1::int, FALSE)`,
+      [req.body.product_id || null]);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
 const PORT = process.env.PORT || 3000;
 /* Ensure sellers table has Google/plan columns on startup. Harmless if they already exist. */
 db.query(`
