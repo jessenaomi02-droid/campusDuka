@@ -2790,6 +2790,19 @@ db.query(`
   .catch(err => console.log("Could not ensure products variant columns:", err.message));
 
 const PORT = process.env.PORT || 3000;
+/* Ensure sellers table has Google/plan columns on startup. Harmless if they already exist. */
+db.query(`
+  ALTER TABLE sellers
+    ADD COLUMN IF NOT EXISTS requested_plan TEXT,
+    ADD COLUMN IF NOT EXISTS seller_type TEXT DEFAULT 'student',
+    ADD COLUMN IF NOT EXISTS business_model TEXT DEFAULT 'subscription',
+    ADD COLUMN IF NOT EXISTS subscription_plan TEXT DEFAULT 'free',
+    ADD COLUMN IF NOT EXISTS commission_rate NUMERIC DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS google_id TEXT,
+    ADD COLUMN IF NOT EXISTS auth_provider TEXT DEFAULT 'local'
+`)
+  .then(() => console.log("sellers Google/plan columns are ready"))
+  .catch(err => console.log("Could not ensure sellers columns:", err.message));
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });
