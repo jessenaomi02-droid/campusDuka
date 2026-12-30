@@ -1229,5 +1229,130 @@ function closeQuickView() {
   document.getElementById('quickviewOverlay').classList.remove('active');
 }
 </script>
+  <!-- CampusDuka homepage upgrade -->
+<style>
+/* Big, clearly visible hero photos */
+.hero{min-height:88vh;align-items:flex-end}
+.hero-bg{display:none}
+.hero-img{opacity:1;object-fit:cover}
+.overlay{background:linear-gradient(rgba(15,23,42,.05) 25%,rgba(15,23,42,.85))}
+.hero-content{max-width:1200px}
+
+/* Featured spotlight */
+#deals{width:100%;max-width:none;margin:40px 0;padding:56px 5%;background:#10243a;color:#fff}
+#deals .sec-head p{color:#cbd5e1}
+#deals .product-card{color:var(--charcoal)}
+#deals .product-card img{height:260px}
+@media(min-width:900px){#deals .product-card:first-child{grid-column:span 2}#deals .product-card:first-child img{height:380px}}
+
+/* Ads */
+.campus-ad-banner{width:94%;padding:48px 40px;border-radius:24px}
+.ad-text-content h3{font-size:30px}
+
+/* Product wall and events */
+.wall-tabs{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:22px}
+.wall-tabs button{padding:10px 18px;border-radius:30px;background:#fff;border:1px solid var(--line);font-weight:600}
+.wall-tabs button.on{background:var(--teal);color:#fff}
+.wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:18px}
+.wall .product-card img{height:220px;cursor:pointer}
+
+/* Bottom buttons on phones */
+.dock{display:none}
+@media(max-width:700px){
+  .dock{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:3400;background:var(--charcoal);justify-content:space-around;padding:8px 0}
+  .dock a{color:#fff;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:3px}
+  .dock i{font-size:18px}
+  body{padding-bottom:62px}
+  #guideBtn{bottom:78px}
+  #toast{bottom:84px}
+  .wall{grid-template-columns:repeat(2,1fr);gap:10px}
+  .wall .product-card img{height:150px}
+  .wall .product-info{padding:12px}
+  .wall .product-info h3{font-size:14px}
+}
+</style>
+
+<nav class="dock" aria-label="Quick links">
+  <a href="products.html"><i class="fas fa-store"></i>Shop</a>
+  <a href="food.html"><i class="fas fa-burger"></i>Food</a>
+  <a href="events.html"><i class="fas fa-ticket"></i>Events</a>
+  <a href="my-orders.html"><i class="fas fa-box"></i>Orders</a>
+  <a href="cart.html"><i class="fas fa-shopping-cart"></i>Cart</a>
+</nav>
+
+<script>
+(function () {
+  document.getElementById("deals").insertAdjacentHTML("afterend", `
+    <section class="sec">
+      <div class="sec-head"><h2>Fresh on campus</h2><p>Tap a photo for details, or add it straight to your cart.</p></div>
+      <div class="wall-tabs" id="wallTabs"></div>
+      <div class="wall" id="wall"><div class="loading">Loading products...</div></div>
+      <div class="view-all"><a class="button" href="products.html">See all products</a></div>
+    </section>
+    <section class="sec" id="eventBox" style="display:none">
+      <div class="sec-head"><h2>Events you can book</h2><p>Your ticket stays in your orders after you pay.</p></div>
+      <div class="wall" id="eventWall"></div>
+      <div class="view-all"><a class="button" href="events.html">See all events</a></div>
+    </section>`);
+
+  const isEvent = p => String(p.category || "").trim().toLowerCase() === "events";
+  const TABS = {
+    "Newest": () => true,
+    "Under KES 500": p => Number(p.price) <= 500,
+    "Food": p => /food|meal|snack|drink|fast/i.test(p.category || ""),
+    "Surprise me": () => true
+  };
+  let all = [], tab = "Newest";
+
+  function card(p) {
+    const image = (p.images && p.images[0]) || p.image || "images/placeholder.jpg";
+    const sizes = normSizes(p.sizes), colors = normColors(p.colors);
+    const needsChoice = sizes.length > 0 || colors.length > 0;
+    featuredMap[p.id] = { id: p.id, seller_id: p.seller_id, name: p.name, description: p.description, price: p.price, category: p.category, image, sizes, colors, needsChoice };
+    const id = Number(p.id);
+    const action = needsChoice ? `openQuickView(${id})` : `addFeatured(${id}, this)`;
+    return `<div class="product-card">
+      <img src="${esc(image)}" alt="${esc(p.name)}" loading="lazy" onclick="openQuickView(${id})" onerror="this.onerror=null;this.src='images/placeholder.jpg'">
+      <div class="product-info">
+        <h3>${esc(p.name)}</h3>
+        <div class="product-price">KES ${esc(p.price)}</div>
+        <div class="card-actions-wrapper"><button class="card-action-btn cart-btn" onclick="${action}">
+          ${needsChoice ? "Choose options" : isEvent(p) ? "Get ticket" : "Add to cart"}</button></div>
+      </div></div>`;
+  }
+
+  function draw() {
+    document.getElementById("wallTabs").innerHTML = Object.keys(TABS)
+      .map(t => `<button data-t="${t}" class="${t === tab ? "on" : ""}">${t}</button>`).join("");
+    let list = all.filter(p => !isEvent(p)).filter(TABS[tab]);
+    list.sort((a, b) => b.id - a.id);
+    if (tab === "Surprise me") list.sort(() => Math.random() - 0.5);
+    document.getElementById("wall").innerHTML = list.slice(0, 24).map(card).join("") ||
+      '<div class="loading">Nothing here yet.</div>';
+  }
+
+  document.getElementById("wallTabs").addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    e.stopPropagation();
+    tab = b.dataset.t;
+    draw();
+  });
+
+  async function load() {
+    try {
+      const res = await fetch(`${API}/products`);
+      all = await res.json();
+      draw();
+      const events = all.filter(isEvent);
+      document.getElementById("eventBox").style.display = events.length ? "block" : "none";
+      document.getElementById("eventWall").innerHTML = events.slice(0, 8).map(card).join("");
+    } catch (err) {
+      setTimeout(load, 8000); // the free server may still be waking up
+    }
+  }
+  load();
+})();
+</script>
 </body>
 </html>
