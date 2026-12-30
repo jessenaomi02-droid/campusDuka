@@ -324,6 +324,17 @@
     .skeleton { height: 250px; border-radius: 18px; margin-bottom: 22px; background: linear-gradient(90deg, #eef2f7 25%, #f8fafc 50%, #eef2f7 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
     @keyframes shimmer { to { background-position: -200% 0; } }
 
+    /* ================= TRACKING UPGRADE ================= */
+    .track-msg { margin: 6px 26px 0; padding: 14px 16px; border-radius: 12px; background: #eff6ff; font-size: 13px; }
+    .track-msg strong { display: block; font-size: 15px; }
+    .road { position: relative; height: 26px; margin: 16px 40px 0; border-bottom: 3px dashed #cbd5e1; }
+    .road i { position: absolute; bottom: 2px; color: var(--primary); font-size: 18px; transform: translateX(-50%); animation: drive 1s ease-in-out infinite alternate; }
+    @keyframes drive { to { margin-left: 8px; } }
+    @media (prefers-reduced-motion: reduce) { .road i { animation: none; } }
+    .ticket-stub { margin: 14px 26px 20px; padding: 16px; border: 2px dashed var(--primary); border-radius: 14px; text-align: center; font-size: 13px; }
+    .ticket-stub strong { display: block; font-size: 20px; letter-spacing: 2px; }
+    .receipt-btn { display: block; margin: 0 26px 20px auto; border: 1px solid var(--slate-200); background: white; border-radius: 20px; padding: 8px 16px; font-size: 12px; font-weight: 600; cursor: pointer; }
+
     @media(max-width: 768px) {
       .navbar { padding: 0 16px; height: 64px; }
       .logo-img { height: 38px; }
@@ -442,11 +453,19 @@ const STAGES = [
   { key: "delivered", label: "Delivered",  icon: "fa-circle-check",  badge: "badge-delivered" }
 ];
 
+// Reads "In Transit", "in-transit", "shipped" and similar correctly
 function stageOf(rawStatus) {
-  const s = String(rawStatus || "pending").toLowerCase();
+  const s = String(rawStatus || "pending").trim().toLowerCase().replace(/[\s-]+/g, "_");
   if (s === "delivered") return 2;
-  if (s === "preparing" || s === "out_for_delivery" || s === "shipping" || s === "transit" || s === "in_transit") return 1;
-  return 0;
+  return ["in_transit", "transit", "preparing", "shipping", "shipped", "dispatched", "out_for_delivery", "on_the_way"].includes(s) ? 1 : 0;
+}
+
+// Event tickets are recognised by type, event id, or an "N/A" delivery location
+function isEvent(o) {
+  if (o.product_category) return String(o.product_category).trim().toLowerCase() === "events";
+  const type = String(o.item_type || o.order_type || o.type || o.category || "").toLowerCase();
+  return /event|ticket/.test(type) || !!o.event_id ||
+    /^\s*n\/?a\s*$|ticket|event/i.test(o.delivery_location || "");
 }
 
 function esc(v) {
@@ -603,15 +622,38 @@ function orderAmount(order) {
   return Number(order.amount || order.product_price || 0);
 }
 
+function downloadReceipt(id) {
+  const o = allOrders.find(x => String(x.id) === String(id));
+  if (!o) return;
+  const lines = [
+    "CampusDuka receipt",
+    `Order: ${o.id}`,
+    `Item: ${o.product_name || (o.product && o.product.name) || "Item"}`,
+    `Amount: KES ${orderAmount(o).toLocaleString()}`,
+    `Payment: ${o.payment_status || "Pending"}`,
+    `Date: ${orderTime(o) ? new Date(orderTime(o)).toLocaleString() : "Unrecorded"}`
+  ];
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/plain" }));
+  a.download = `campusduka-receipt-${o.id}.txt`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
 // Draws filter tabs + order cards from the in-memory list
 function renderOrders() {
   const container = document.getElementById("ordersList");
   if (!allOrders.length) return;
 
-  const counts = { all: allOrders.length, 0: 0, 1: 0, 2: 0 };
-  allOrders.forEach(o => counts[stageOf(o.delivery_status)]++);
+  const events = allOrders.filter(isEvent);
+  const goods = allOrders.filter(o => !isEvent(o));
+  const counts = { all: allOrders.length, 0: 0, 1: 0, 2: 0, tickets: events.length };
+  goods.forEach(o => counts[stageOf(o.delivery_status)]++);
 
-  const tabs = [{ key: "all", label: "All" }, { key: "0", label: "Pending" }, { key: "1", label: "In Transit" }, { key: "2", label: "Delivered" }];
+  const active = counts[0] + counts[1];
+  document.getElementById("activeOrderCount").innerText = `${active} Active Order${active === 1 ? '' : 's'} · ${allOrders.length} Total`;
+
+  const tabs = [{ key: "all", label: "All" }, { key: "0", label: "Pending" }, { key: "1", label: "In Transit" }, { key: "2", label: "Delivered" }, { key: "tickets", label: "Tickets" }];
   document.getElementById("filterTabs").innerHTML = tabs.map(t => `
     <button class="tab ${activeFilter === t.key ? 'on' : ''}" onclick="setFilter('${t.key}')">
       ${t.label} <span class="count">${counts[t.key]}</span>
@@ -620,11 +662,16 @@ function renderOrders() {
   const q = document.getElementById("orderSearch").value.trim().toLowerCase();
   const sort = document.getElementById("orderSort").value;
 
-  let list = allOrders.filter(o => activeFilter === "all" || String(stageOf(o.delivery_status)) === activeFilter);
+  let list = allOrders.filter(o => {
+    if (activeFilter === "all") return true;
+    if (activeFilter === "tickets") return isEvent(o);
+    return !isEvent(o) && String(stageOf(o.delivery_status)) === activeFilter;
+  });
   if (q) {
     list = list.filter(o => {
       const name = o.product_name || (o.product && o.product.name) || "";
-      return `${name} ${o.id} ${o.delivery_location || ""}`.toLowerCase().includes(q);
+      const location = isEvent(o) ? "" : (o.delivery_location || "");
+      return `${name} ${o.id} ${location}`.toLowerCase().includes(q);
     });
   }
 
@@ -645,8 +692,9 @@ function renderOrders() {
   }
 
   container.innerHTML = list.map(order => {
+    const event = isEvent(order);
     const stage = stageOf(order.delivery_status);
-    const st = STAGES[stage];
+    const st = event ? { label: "Event ticket", icon: "fa-ticket", badge: "badge-transit" } : STAGES[stage];
 
     let productName = esc(order.product_name || (order.product && order.product.name) || "Item Purchased");
     let productPrice = orderAmount(order).toLocaleString();
@@ -676,11 +724,34 @@ function renderOrders() {
         productImage = databaseImage;
     }
 
-    const tracker = STAGES.map((s, i) => {
-      let cls = i < stage ? "done" : (i === stage ? "current" : "");
-      if (i === stage && stage === 2) cls += " final";
-      return `<div class="t-step ${cls}"><div class="t-dot"><i class="fas ${s.icon}"></i></div>${s.label}</div>`;
-    }).join('');
+    // Bottom of the card: ticket stub for events, tracking for deliveries
+    let progress;
+    if (event) {
+      const paid = /paid|success|complete/i.test(order.payment_status || "") && !/unpaid|not/i.test(order.payment_status);
+      progress = `<div class="ticket-stub">${paid
+        ? (order.receipt_token
+            ? `Your ticket is ready<strong><a href="https://campusduka-api.onrender.com/ticket/${esc(order.receipt_token)}" target="_blank" rel="noopener">Open ticket</a></strong>`
+            : `Show this at the entrance<strong>TICKET #${esc(order.id)}</strong>`)
+        : "Your ticket appears here once payment is confirmed."}</div>`;
+    } else {
+      const [head, text] = [
+        ["Order received", "We're waiting for it to be sent out."],
+        ["Your order is on the way", "Keep your phone close."],
+        ["Delivered", "Enjoy, and thanks for shopping with us."]
+      ][stage];
+      const tracker = STAGES.map((s, i) => {
+        let cls = i < stage ? "done" : (i === stage ? "current" : "");
+        if (i === stage && stage === 2) cls += " final";
+        return `<div class="t-step ${cls}"><div class="t-dot"><i class="fas ${s.icon}"></i></div>${s.label}</div>`;
+      }).join('');
+      progress = `
+        <div class="track-msg"><strong>${head}</strong>${text}</div>
+        <div class="road"><i class="fas fa-truck-fast" style="left:${[4, 50, 96][stage]}%"></i></div>
+        <!-- Live Status Tracker -->
+        <div class="tracker">${tracker}</div>`;
+    }
+
+    const locationInfo = event ? "" : `<div class="info"><i class="fas fa-map-marker-alt"></i> <span><strong>Delivery location</strong>${deliveryLocation}</span></div>`;
 
     return `
     <div class="order-card">
@@ -703,14 +774,14 @@ function renderOrders() {
                 </div>
                 <div class="info-grid">
                     <div class="info"><i class="far fa-calendar-alt"></i> <span><strong>Placed</strong>${formattedDateTime}</span></div>
-                    <div class="info"><i class="fas fa-map-marker-alt"></i> <span><strong>Delivery location</strong>${deliveryLocation}</span></div>
+                    ${locationInfo}
                     <div class="info"><i class="far fa-credit-card"></i> <span><strong>Payment</strong>${paymentStatus}</span></div>
                 </div>
             </div>
         </div>
 
-        <!-- Live Status Tracker -->
-        <div class="tracker">${tracker}</div>
+        ${progress}
+        <button class="receipt-btn" onclick="downloadReceipt('${esc(order.id)}')"><i class="fas fa-download"></i> Download receipt</button>
     </div>`;
   }).join('');
 }
@@ -774,15 +845,13 @@ async function loadOrders() {
             return;
         }
 
-        const activeCount = orders.filter(o => stageOf(o.delivery_status) < 2).length;
-        document.getElementById("activeOrderCount").innerText = `${activeCount} Active Order${activeCount === 1 ? '' : 's'} · ${orders.length} Total`;
-
         // Retrieve historical tracking log to monitor for modifications.
         // Old caches stored raw statuses, so both sides are compared as stages.
         let historicalStatusMap = JSON.parse(localStorage.getItem(`status_cache_${email}`)) || {};
         let newStatusMap = {};
 
         orders.forEach(order => {
+            if (isEvent(order)) return; // tickets have no delivery updates
             const stage = stageOf(order.delivery_status);
             newStatusMap[order.id] = STAGES[stage].key;
 
