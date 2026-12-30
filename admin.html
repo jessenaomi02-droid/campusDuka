@@ -2965,5 +2965,38 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
   };
 })();
 </script>
+    <script>
+(function () {
+  document.getElementById("featured-manager").insertAdjacentHTML("beforeend", `
+    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 space-y-3">
+      <h3 class="font-bold text-gray-800">Deal of the Day</h3>
+      <select id="deal-select" class="w-full border border-gray-300 rounded-lg p-2.5 bg-white text-sm"></select>
+      <button id="deal-save" class="btn btn-send">Save deal</button>
+    </div>`);
+  const select = document.getElementById("deal-select");
+
+  async function load() {
+    try {
+      const all = await (await fetch(`${API_BASE_URL}/products`)).json();
+      select.innerHTML = '<option value="">Automatic (rotate featured products)</option>' +
+        all.filter(p => String(p.category || "").toLowerCase() !== "events")
+          .map(p => `<option value="${p.id}" ${p.deal_of_day ? "selected" : ""}>${esc(p.name)} (KES ${esc(p.price)})</option>`).join("");
+    } catch (e) { setTimeout(load, 8000); }
+  }
+  load();
+  document.querySelector('[data-section="featured-manager"]').addEventListener("click", load);
+
+  document.getElementById("deal-save").onclick = async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/deal`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ product_id: select.value || null })
+      });
+      alert(res.ok ? "Deal of the day saved." : "Could not save the deal.");
+    } catch (e) { alert("Could not reach the server."); }
+  };
+})();
+</script>
 </body>
 </html>
