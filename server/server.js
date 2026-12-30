@@ -2789,6 +2789,8 @@ db.query(`
   .then(() => console.log("products.sizes / size_type / colors / stock / condition are ready"))
   .catch(err => console.log("Could not ensure products variant columns:", err.message));
 
+db.query(`ALTER TABLE ads ADD COLUMN IF NOT EXISTS image_url TEXT`).catch(err => console.log(err.message));
+
 const PORT = process.env.PORT || 3000;
 /* Ensure sellers table has Google/plan columns on startup. Harmless if they already exist. */
 db.query(`
