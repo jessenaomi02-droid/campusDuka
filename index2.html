@@ -1514,7 +1514,8 @@ function closeQuickView() {
       const all = await (await fetch(`${API}/products`)).json();
       const items = all.filter(p => String(p.category || "").toLowerCase() !== "events");
       const featured = items.filter(p => p.featured === true || p.featured === "true");
-      deals = featured.length ? featured : items.slice(0, 6);
+           const chosen = items.filter(p => p.deal_of_day);
+      deals = chosen.length ? chosen : featured.length ? featured : items.slice(0, 6);
       if (deals.length) show();
       else document.getElementById("dealBody").textContent = "New deals coming soon.";
     } catch (e) {
