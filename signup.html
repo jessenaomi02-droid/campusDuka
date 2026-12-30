@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sign Up - CampusDuka</title>
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://accounts.google.com/gsi/client"></script>
   <style>
     body {
       font-family: system-ui, -apple-system, sans-serif;
@@ -86,9 +86,7 @@
 
   <script>
     const API_BASE = "https://campusduka-api.onrender.com";
-    // Replace with your exact Web Client ID from Google Cloud Console:
-const GOOGLE_CLIENT_ID = "950015201522-dp92k0qtgkvhf7qrrsqtulqh6emgi0om.apps.googleusercontent.com";
-
+    const GOOGLE_CLIENT_ID = "950015201522-dp92k0qtgkvhf7qrrsqtulqh6emgi0om.apps.googleusercontent.com";
 
     const phoneInput = document.getElementById("phone");
     const phoneError = document.getElementById("phoneError");
@@ -157,11 +155,11 @@ const GOOGLE_CLIENT_ID = "950015201522-dp92k0qtgkvhf7qrrsqtulqh6emgi0om.apps.goo
     }
 
     function initGoogleButton() {
-      if (!window.google || !window.google.accounts || !window.google.accounts.id) {
+      if (!window.google?.accounts?.id) {
         return false;
       }
-      if (!GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID.includes("950015201522-dp92k0qtgkvhf7qrrsqtulqh6emgi0om.apps.googleusercontent.com")) {
-        showError("Missing Google Client ID in signup.html.");
+      if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_ID.endsWith(".apps.googleusercontent.com")) {
+        showError("Invalid Google Client ID format in signup.html.");
         return true;
       }
 
@@ -182,9 +180,14 @@ const GOOGLE_CLIENT_ID = "950015201522-dp92k0qtgkvhf7qrrsqtulqh6emgi0om.apps.goo
       return true;
     }
 
+    let attempts = 0;
     const gsiWaiter = setInterval(() => {
+      attempts += 1;
       if (initGoogleButton()) {
         clearInterval(gsiWaiter);
+      } else if (attempts >= 50) {
+        clearInterval(gsiWaiter);
+        showError("Google sign-in button failed to load. Check ad blockers or CSP.");
       }
     }, 100);
   </script>
