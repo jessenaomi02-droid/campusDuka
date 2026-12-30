@@ -332,7 +332,7 @@ async function handleGoogleSeller(response) {
     }
     if (data.token) localStorage.setItem("token", data.token);
     if (data.user) localStorage.setItem("user", JSON.stringify(data.user));
-    window.location.href = "index2.html";
+    window.location.href = "seller-dashboard.html";
   } catch (err) {
     console.error("Google seller auth error:", err);
     showMessage("Could not reach the server. Check your connection and try again.", "error");
