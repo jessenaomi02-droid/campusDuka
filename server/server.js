@@ -2204,11 +2204,11 @@ app.get("/all-ads", async (req, res) => {
 
 app.post("/add-ad", async (req, res) => {
   try {
-    const { title, description, cta_text, cta_link, placement } = req.body;
+    const { title, description, cta_text, cta_link, placement, image_url } = req.body;
     await db.query(
-      `INSERT INTO ads (title, description, cta_text, cta_link, placement, active)
-       VALUES ($1, $2, $3, $4, $5, true)`,
-      [title, description, cta_text || 'Learn More', cta_link, placement || 'top']
+      `INSERT INTO ads (title, description, cta_text, cta_link, placement, image_url, active)
+       VALUES ($1, $2, $3, $4, $5, $6, true)`,
+      [title, description, cta_text || 'Learn More', cta_link, placement || 'top', image_url || null]
     );
     res.json({ success: true, message: "Ad added" });
   } catch (err) {
