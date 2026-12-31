@@ -3229,5 +3229,50 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
   };
 })();
 </script>
+    <script>
+(function () {
+  document.getElementById("ads-manager").insertAdjacentHTML("beforeend", `
+    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 space-y-3">
+      <h3 class="font-bold text-gray-800">Products page slideshow (pick up to 5)</h3>
+      <div id="slide-list" class="max-h-64 overflow-y-auto space-y-2"></div>
+      <button id="slide-save" class="btn btn-send">Save slideshow</button>
+    </div>`);
+  const list = document.getElementById("slide-list");
+  const save = document.getElementById("slide-save");
+
+  async function load() {
+    save.disabled = true;
+    try {
+      const products = await (await fetch(`${API_BASE_URL}/products`)).json();
+      const res = await fetch(`${API_BASE_URL}/site/slides`);
+      if (!res.ok) throw new Error();
+      const ids = await res.json();
+      list.innerHTML = products.map(p => `<label class="flex items-center gap-2 text-sm">
+        <input type="checkbox" value="${p.id}" ${ids.includes(p.id) ? "checked" : ""}>
+        ${esc(p.name)} (KES ${esc(p.price)})</label>`).join("");
+      save.disabled = false;
+    } catch (e) { setTimeout(load, 8000); }
+  }
+  load();
+
+  list.addEventListener("change", e => {
+    if (list.querySelectorAll(":checked").length > 5) {
+      e.target.checked = false;
+      alert("You can pick up to 5.");
+    }
+  });
+  save.onclick = async () => {
+    const ids = [...list.querySelectorAll(":checked")].map(x => Number(x.value));
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/site/slides`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids })
+      });
+      alert(res.ok ? "Slideshow saved." : "Could not save.");
+    } catch (e) { alert("Could not reach the server."); }
+  };
+})();
+</script>
 </body>
 </html>
