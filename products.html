@@ -778,6 +778,30 @@ body{background:linear-gradient(180deg,#eef2ff,#f8fafc 420px)}
   }).catch(e => console.error(e));
 })();
 </script>
+  <style>
+/* Whole offer picture shows on every screen */
+.offer[style]{aspect-ratio:2/1;min-height:0;background-color:#1f2d3d;background-size:100% 100%,contain!important;background-repeat:no-repeat}
+/* Different colours for like and WhatsApp */
+.tools button:first-child{background:#ffe4e6;color:#e11d48}
+.tools button:first-child.saved{background:#e11d48;color:#fff}
+.tools button:last-child{background:#25d366;color:#fff;font-size:18px}
+</style>
+<script>
+(function () {
+  // Shared links now open that exact product
+  const slider = buildSlider;
+  buildSlider = () => {
+    slider();
+    const id = new URLSearchParams(location.search).get("product");
+    if (id) setTimeout(() => openProduct(id), 0);
+  };
+  window.shareItem = id => {
+    const p = allProducts.find(x => x.id === id);
+    const link = location.origin + location.pathname + "?product=" + id;
+    window.open("https://wa.me/?text=" + encodeURIComponent(`${p.name} - KES ${p.price} on CampusDuka\n${link}`), "_blank");
+  };
+})();
+</script>
 
 </body>
 </html>
