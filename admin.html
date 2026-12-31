@@ -3067,5 +3067,66 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
   };
 })();
 </script>
+    <style>
+.offer-preview{width:100%;aspect-ratio:2/1;object-fit:contain;background:#1f2d3d;border-radius:8px}
+</style>
+<script>
+(function () {
+  // Clear preview of each offer picture
+  document.querySelectorAll(".offer-slot").forEach(slot => {
+    const file = slot.querySelector('[type="file"]');
+    const saved = slot.querySelector('[data-f="image"]');
+    const img = document.createElement("img");
+    img.className = "offer-preview";
+    img.alt = "Offer picture";
+    file.before(img);
+    const show = () => {
+      const src = file.files[0] ? URL.createObjectURL(file.files[0]) : saved.value;
+      img.style.display = src ? "block" : "none";
+      if (src) img.src = src;
+    };
+    file.addEventListener("change", show);
+    new MutationObserver(show).observe(saved, { attributes: true });
+    show();
+  });
+
+  // Send a product to a customer on WhatsApp
+  const css = "w-full border border-gray-300 rounded-lg p-2.5 bg-white text-sm";
+  document.getElementById("ads-manager").insertAdjacentHTML("beforeend", `
+    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 space-y-3">
+      <h3 class="font-bold text-gray-800">Send a product on WhatsApp</h3>
+      <select id="wa-product" class="${css}"></select>
+      <input id="wa-phone" list="wa-customers" class="${css}" placeholder="Customer phone (leave empty to choose in WhatsApp)">
+      <datalist id="wa-customers"></datalist>
+      <button id="wa-send" class="btn btn-approve"><i class="fa-solid fa-paper-plane"></i> Send on WhatsApp</button>
+    </div>`);
+  let products = [];
+
+  async function load() {
+    try {
+      const all = await (await fetch(`${API_BASE_URL}/products`)).json();
+      products = all.filter(p => String(p.category || "").toLowerCase() !== "events");
+      document.getElementById("wa-product").innerHTML = products
+        .map(p => `<option value="${p.id}">${esc(p.name)} (KES ${esc(p.price)})</option>`).join("");
+      const users = await (await fetch(`${API_BASE_URL}/all-users`)).json();
+      if (Array.isArray(users)) document.getElementById("wa-customers").innerHTML = users
+        .filter(u => u.phone).map(u => `<option value="${esc(u.phone)}">${esc(u.fullname)}</option>`).join("");
+    } catch (e) {}
+  }
+  load();
+  document.querySelector('[data-section="ads-manager"]').addEventListener("click", load);
+
+  document.getElementById("wa-send").onclick = () => {
+    const p = products.find(x => String(x.id) === document.getElementById("wa-product").value);
+    if (!p) return alert("Choose a product first.");
+    const typed = document.getElementById("wa-phone").value.trim();
+    const number = typed ? phoneToIntl(typed) : "";
+    if (number === null) return alert("That phone number is not valid.");
+    const link = new URL("products.html?product=" + p.id, location.href).href;
+    const text = `Hi! Check out ${p.name} on CampusDuka, KES ${p.price}.\n${p.description || ""}\nTap to view: ${link}`;
+    window.open(`https://wa.me/${number}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+  };
+})();
+</script>
 </body>
 </html>
