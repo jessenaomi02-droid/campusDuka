@@ -3128,5 +3128,106 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
   };
 })();
 </script>
+    <script>
+(function () {
+  const css = "w-full border border-gray-300 rounded-lg p-2 text-sm";
+  const section = document.getElementById("ads-manager");
+
+  [["food", "Food page"], ["events", "Events page"]].forEach(([page, label]) => {
+    const box = document.createElement("div");
+    box.className = "bg-white p-6 rounded-xl shadow-sm border border-gray-100 space-y-3";
+    box.innerHTML = `<h3 class="font-bold text-gray-800">${label}: announcement and offer cards</h3>
+      <input class="note ${css}" placeholder="Moving announcement (leave empty to hide)">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${[1, 2, 3, 4].map(n => `
+        <div class="slot border rounded-lg p-3 space-y-2">
+          <input data-f="title" class="${css}" placeholder="Offer ${n} title">
+          <input data-f="text" class="${css}" placeholder="Discount or short text">
+          <input data-f="link" class="${css}" placeholder="Link">
+          <img class="offer-preview" style="display:none" alt="Offer picture">
+          <input type="file" accept="image/*" class="${css}">
+          <input type="hidden" data-f="image">
+          <label class="text-sm"><input type="checkbox"> Show this card</label>
+        </div>`).join("")}</div>
+      <button class="btn btn-send">Save ${label.toLowerCase()}</button>`;
+    section.appendChild(box);
+
+    const slots = [...box.querySelectorAll(".slot")];
+    const save = box.querySelector(".btn");
+    const preview = (slot, src) => {
+      const img = slot.querySelector("img");
+      img.style.display = src ? "block" : "none";
+      if (src) img.src = src;
+    };
+    slots.forEach(slot => {
+      const file = slot.querySelector('[type="file"]');
+      file.onchange = () => preview(slot, file.files[0] ? URL.createObjectURL(file.files[0]) : "");
+    });
+
+    async function load() {
+      save.disabled = true;
+      try {
+        const res = await fetch(`${API_BASE_URL}/site/${page}`);
+        if (!res.ok) throw new Error();
+        const site = await res.json();
+        box.querySelector(".note").value = site.announcement || "";
+        slots.forEach((slot, i) => {
+          const o = (site.offers || [])[i] || {};
+          slot.querySelectorAll("[data-f]").forEach(x => x.value = o[x.dataset.f] || "");
+          slot.querySelector('[type="checkbox"]').checked = !!o.on;
+          preview(slot, o.image);
+        });
+        save.disabled = false;
+      } catch (e) { setTimeout(load, 8000); }
+    }
+    load();
+
+    save.onclick = async () => {
+      save.disabled = true;
+      try {
+        const offers = [];
+        for (const slot of slots) {
+          const file = slot.querySelector('[type="file"]');
+          if (file.files[0]) {
+            const data = new FormData();
+            data.append("image", file.files[0]);
+            const up = await (await fetch(`${API_BASE_URL}/upload-image`, { method: "POST", body: data })).json();
+            if (!up.success) throw new Error("A picture could not be uploaded.");
+            slot.querySelector('[data-f="image"]').value = up.url;
+            file.value = "";
+          }
+          const o = { on: slot.querySelector('[type="checkbox"]').checked };
+          slot.querySelectorAll("[data-f]").forEach(x => o[x.dataset.f] = x.value.trim());
+          offers.push(o);
+        }
+        const res = await fetch(`${API_BASE_URL}/admin/site/${page}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ announcement: box.querySelector(".note").value.trim(), offers })
+        });
+        if (!res.ok) throw new Error("Could not save.");
+        alert("Saved.");
+      } catch (e) { alert(e.message); }
+      save.disabled = false;
+    };
+  });
+
+  // WhatsApp: food links open the food page
+  const send = document.getElementById("wa-send");
+  if (!send) return;
+  const original = send.onclick;
+  let list = [];
+  fetch(`${API_BASE_URL}/products`).then(r => r.json()).then(all => list = all).catch(() => {});
+  send.onclick = () => {
+    const p = list.find(x => String(x.id) === document.getElementById("wa-product").value);
+    if (!p || p.category !== "Food") return original();
+    const typed = document.getElementById("wa-phone").value.trim();
+    const number = typed ? phoneToIntl(typed) : "";
+    if (number === null) return alert("That phone number is not valid.");
+    const link = new URL("food.html?product=" + p.id, location.href).href;
+    const text = `Hi! Try ${p.name} on CampusDuka, KES ${p.price}.\nTap to order: ${link}`;
+    window.open(`https://wa.me/${number}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+  };
+})();
+</script>
 </body>
 </html>
