@@ -563,5 +563,101 @@ document.addEventListener("DOMContentLoaded", () => {
   loadProducts();
 });
 </script>
+  <style>
+body{background:linear-gradient(180deg,#fff1e6,#f8fafc 600px)}
+#cartPointer{display:none!important}
+.ticker{background:#c6ff3d;color:#111;font-weight:800;font-size:13px;padding:8px;overflow:hidden;white-space:nowrap}
+.ticker span{display:inline-block;padding-left:100%;animation:tick 18s linear infinite}
+@keyframes tick{to{transform:translateX(-100%)}}
+.hero-text h1{text-transform:uppercase;text-shadow:3px 3px 0 #111}
+.hero-text h1 span{color:#c6ff3d}
+.perk{border:2px solid #111;box-shadow:4px 4px 0 #111}
+.offers{max-width:1200px;margin:28px auto 0;padding:0 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:20px}
+.offer{aspect-ratio:2/1;border:3px solid #111;border-radius:24px;box-shadow:7px 7px 0 #111;transform:rotate(-1deg);color:#fff;padding:16px;display:flex;flex-direction:column;justify-content:flex-end;background:#ff3d81 center/contain no-repeat;text-shadow:1px 1px 3px #000}
+.offer b{font-size:21px;text-transform:uppercase}
+.bn-add{background:linear-gradient(90deg,#ff3d81,#ff7a18);border:2px solid #111;border-radius:30px;box-shadow:3px 3px 0 #111;font-weight:800}
+.bn-add:hover{background:linear-gradient(90deg,#ff7a18,#ff3d81)}
+.bn:disabled{background:#cbd5e1;box-shadow:none}
+.tools{display:flex;gap:8px;margin-bottom:10px}
+.tools button{flex:1;border:0;border-radius:20px;padding:7px;font-size:15px}
+.like{background:#ffe4e6;color:#e11d48}
+.like.on{background:#e11d48;color:#fff}
+.wa{background:#25d366;color:#fff}
+.dock{display:none}
+@media(max-width:768px){
+  .dock{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:1400;background:#facc15;justify-content:space-around;padding:8px 0}
+  .dock a{color:#111;font-weight:700;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:3px}
+  .dock i{font-size:18px}
+  body{padding-bottom:62px}
+  #toast{bottom:78px}
+}
+</style>
+
+<nav class="dock">
+  <a href="index2.html"><i class="fas fa-house"></i>Home</a>
+  <a href="products.html"><i class="fas fa-store"></i>Shop</a>
+  <a href="events.html"><i class="fas fa-ticket"></i>Events</a>
+  <a href="my-orders.html"><i class="fas fa-box"></i>Orders</a>
+  <a href="cart.html"><i class="fas fa-shopping-cart"></i>Cart</a>
+</nav>
+
+<script>
+(function () {
+  let savedOnly = false, opened = false;
+  const saved = () => { try { return JSON.parse(localStorage.getItem("savedItems")) || []; } catch (e) { return []; } };
+
+  const card = cardHTML;
+  cardHTML = p => card(p).replace('<div class="card-actions">', `<div class="tools">
+      <button class="like ${saved().includes(p.id) ? "on" : ""}" onclick="saveItem(${Number(p.id)})" aria-label="Save"><i class="fas fa-heart"></i></button>
+      <button class="wa" onclick="shareItem(${Number(p.id)})" aria-label="Share on WhatsApp"><i class="fab fa-whatsapp"></i></button>
+    </div><div class="card-actions">`);
+
+  const base = evaluate;
+  evaluate = () => {
+    const full = fetchedFoodDataset;
+    if (savedOnly) fetchedFoodDataset = full.filter(p => saved().includes(p.id));
+    base();
+    fetchedFoodDataset = full;
+    if (savedOnly) document.getElementById("freshSection").style.display = "none";
+    const id = new URLSearchParams(location.search).get("product");
+    if (id && !opened && full.length) { opened = true; viewProduct(id); }
+  };
+
+  window.saveItem = id => {
+    const list = saved();
+    localStorage.setItem("savedItems", JSON.stringify(list.includes(id) ? list.filter(x => x !== id) : [...list, id]));
+    evaluate();
+  };
+  window.shareItem = id => {
+    const p = fetchedFoodDataset.find(x => x.id === id);
+    const link = location.origin + location.pathname + "?product=" + id;
+    window.open("https://wa.me/?text=" + encodeURIComponent(`${p.name} - KES ${p.price} on CampusDuka\n${link}`), "_blank");
+  };
+
+  const chip = document.createElement("button");
+  chip.className = "chip";
+  chip.textContent = "❤️ Saved";
+  chip.onclick = e => {
+    e.stopPropagation();
+    savedOnly = !savedOnly;
+    chip.classList.toggle("on", savedOnly);
+    evaluate();
+  };
+  document.getElementById("sortDropdown").before(chip);
+  // The price buttons must not switch off the Saved highlight
+  document.querySelectorAll("[data-max]").forEach(b => b.addEventListener("click", () => chip.classList.toggle("on", savedOnly)));
+
+  fetch("https://campusduka-api.onrender.com/site/food").then(r => r.json()).then(site => {
+    if (site.announcement) document.querySelector(".navbar").insertAdjacentHTML("afterend",
+      `<div class="ticker"><span>${esc(site.announcement)}</span></div>`);
+    const offers = (site.offers || []).filter(o => o.on && o.title);
+    document.querySelector(".search-section").insertAdjacentHTML("beforebegin", `<div class="offers">${offers.map(o => {
+      const link = /^\s*javascript:/i.test(o.link || "") ? "#" : (o.link || "#");
+      const bg = o.image ? `style="background-image:url('${esc(encodeURI(o.image))}')"` : "";
+      return `<a class="offer" href="${esc(link)}" ${bg}><b>${esc(o.title)}</b><span>${esc(o.text)}</span></a>`;
+    }).join("")}</div>`);
+  }).catch(e => console.error(e));
+})();
+</script>
 </body>
 </html>
