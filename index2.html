@@ -871,8 +871,7 @@ function renderUserAuthArea() {
 
   if (activeSessionUser) {
     // Cart isolation between logins
-    localStorage.removeItem("cart");
-    localStorage.removeItem("eventCart");
+    
 
     // Buyer identity isolation: wipe only if the saved phone isn't this user's
     const normalizePhoneForCompare = (p) => {
