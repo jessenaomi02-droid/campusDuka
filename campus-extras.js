@@ -62,3 +62,49 @@
     }).catch(e => console.error(e));
   }
 })();
+/* Navbar for products, food and events */
+(function () {
+  if (document.currentScript.dataset.page === "home") return;
+
+  document.head.insertAdjacentHTML("beforeend", `<style>
+    html .navbar{top:8px;margin:8px 10px 0;height:auto;min-height:64px;padding:6px 18px;background:#111;border:2px solid #111;border-radius:40px;box-shadow:5px 5px 0 #7c3aed}
+    html .logo-img{height:52px;background:#fff;padding:4px 10px;border-radius:16px;border:2px solid #c6ff3d}
+    html .nav-links a{border-radius:30px;font-weight:600}
+    html .nav-links a:hover{background:#2a2a2a;color:#c6ff3d}
+    html .nav-links a.active{background:#c6ff3d;color:#111}
+    html .cart-link{background:linear-gradient(90deg,#ff3d81,#ff7a18)}
+    @media(max-width:768px){
+      html .navbar{margin:6px 6px 0;justify-content:center}
+      html .menu-icon, html .navbar .cart-link, html .nav-links{display:none}
+      html .logo-img{height:46px}
+      html .dock a[href="cart.html"]{position:relative}
+      .dock-count{position:absolute;top:-6px;right:-10px;background:#e11d48;color:#fff;border-radius:20px;min-width:18px;font-size:10px;text-align:center}
+    }
+  </style>`);
+
+  document.addEventListener("DOMContentLoaded", () => {
+    const links = document.querySelector(".nav-links");
+    if (links) {
+      const home = links.querySelector('a[href="index2.html"]');
+      if (home) home.parentElement.remove();
+      links.insertAdjacentHTML("beforeend", '<li><a href="my-orders.html">My Orders</a></li>');
+    }
+
+    // Cart number on the bottom bar
+    const cart = document.querySelector('.dock a[href="cart.html"]');
+    if (!cart) return;
+    const badge = document.createElement("b");
+    badge.className = "dock-count";
+    cart.appendChild(badge);
+    const update = () => {
+      let total = 0;
+      ["cart", "eventCart"].forEach(key => {
+        try { (JSON.parse(localStorage.getItem(key)) || []).forEach(i => total += i.quantity || 1); } catch (e) {}
+      });
+      badge.textContent = total;
+      badge.hidden = !total;
+    };
+    update();
+    setInterval(update, 1000);
+  });
+})();
