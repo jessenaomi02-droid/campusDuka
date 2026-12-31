@@ -3,6 +3,7 @@
   const API = "https://campusduka-api.onrender.com";
   const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g,
     c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  
 
   document.head.insertAdjacentHTML("beforeend", `<style>
     .offers{max-width:1200px;margin:28px auto;padding:0 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:22px}
