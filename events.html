@@ -620,5 +620,105 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 </script>
   <script src="campus-extras.js" data-page="events"></script>
+  <style>
+body{background:linear-gradient(180deg,#f3e8ff,#f8fafc 600px)}
+#cartPointer,.cx-show{display:none!important}
+.ticker{background:#c6ff3d;color:#111;font-weight:800;font-size:13px;padding:8px;overflow:hidden;white-space:nowrap}
+.ticker span{display:inline-block;padding-left:100%;animation:tick 18s linear infinite}
+@keyframes tick{to{transform:translateX(-100%)}}
+.slider{background:linear-gradient(120deg,#4c1dff,#b517ff 50%,#ff3d81);border:3px solid #111;box-shadow:8px 8px 0 #111}
+.slide h2{text-transform:uppercase;text-shadow:3px 3px 0 rgba(0,0,0,.35)}
+.slide .cta{background:#c6ff3d;color:#111;border:2px solid #111;box-shadow:4px 4px 0 #111}
+.product-card{border:2px solid #111;box-shadow:6px 6px 0 #111}
+.bn{background:linear-gradient(90deg,#ff3d81,#ff7a18);border:2px solid #111;border-radius:30px;box-shadow:3px 3px 0 #111;font-weight:800}
+.bn:hover{background:linear-gradient(90deg,#ff7a18,#ff3d81)}
+.bn:disabled{background:#cbd5e1;box-shadow:none}
+.tools{display:flex;gap:8px;margin-bottom:10px}
+.tools button{flex:1;border:0;border-radius:20px;padding:7px;font-size:15px}
+.like{background:#ffe4e6;color:#e11d48}
+.like.on{background:#e11d48;color:#fff}
+.wa{background:#25d366;color:#fff}
+.dock{display:none}
+@media(max-width:768px){
+  .dock{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:1400;background:#facc15;justify-content:space-around;padding:8px 0}
+  .dock a{color:#111;font-weight:700;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:3px}
+  .dock i{font-size:18px}
+  body{padding-bottom:62px}
+  #toast{bottom:78px}
+}
+</style>
+
+<nav class="dock">
+  <a href="index2.html"><i class="fas fa-house"></i>Home</a>
+  <a href="products.html"><i class="fas fa-store"></i>Shop</a>
+  <a href="food.html"><i class="fas fa-burger"></i>Food</a>
+  <a href="my-orders.html"><i class="fas fa-box"></i>Orders</a>
+  <a href="cart.html"><i class="fas fa-shopping-cart"></i>Cart</a>
+</nav>
+
+<script>
+(function () {
+  const API = "https://campusduka-api.onrender.com";
+  const params = new URLSearchParams(location.search);
+  let savedOnly = false, opened = false, ids = [];
+  const saved = () => { try { return JSON.parse(localStorage.getItem("savedItems")) || []; } catch (e) { return []; } };
+
+  // Use the shared cart page
+  document.querySelectorAll('a[href="event_cart.html"]').forEach(a => a.href = "cart.html");
+
+  const card = cardHTML;
+  cardHTML = p => card(p).replace('<div class="card-actions">', `<div class="tools">
+      <button class="like ${saved().includes(p.id) ? "on" : ""}" onclick="saveItem(${Number(p.id)})" aria-label="Save"><i class="fas fa-heart"></i></button>
+      <button class="wa" onclick="shareItem(${Number(p.id)})" aria-label="Share on WhatsApp"><i class="fab fa-whatsapp"></i></button>
+    </div><div class="card-actions">`);
+
+  const base = evaluate;
+  evaluate = () => {
+    const full = rawEventsData;
+    if (savedOnly) rawEventsData = full.filter(p => saved().includes(p.id));
+    base();
+    rawEventsData = full;
+    const id = params.get("product");
+    if (id && !opened && full.length) { opened = true; viewEvent(id); }
+  };
+
+  // The top slideshow shows the events you pick in admin
+  const slider = buildSlider;
+  buildSlider = () => {
+    const full = rawEventsData;
+    const chosen = full.filter(p => ids.includes(p.id) && dayState(p) !== "past" && p.stockNum !== 0);
+    if (chosen.length) rawEventsData = chosen;
+    slider();
+    rawEventsData = full;
+  };
+  fetch(`${API}/site/slides/events`).then(r => r.json()).then(list => {
+    ids = Array.isArray(list) ? list : [];
+    if (ids.length && rawEventsData.length) buildSlider();
+  }).catch(e => console.error(e));
+
+  window.saveItem = id => {
+    const list = saved();
+    localStorage.setItem("savedItems", JSON.stringify(list.includes(id) ? list.filter(x => x !== id) : [...list, id]));
+    evaluate();
+  };
+  window.shareItem = id => {
+    const p = rawEventsData.find(x => x.id === id);
+    const link = location.origin + location.pathname + "?product=" + id;
+    window.open("https://wa.me/?text=" + encodeURIComponent(`${p.name} on CampusDuka\n${link}`), "_blank");
+  };
+
+  const chip = document.createElement("button");
+  chip.className = "chip";
+  chip.textContent = "❤️ Saved";
+  chip.onclick = () => { savedOnly = !savedOnly; chip.classList.toggle("on", savedOnly); evaluate(); };
+  document.getElementById("sortDropdown").before(chip);
+  document.querySelectorAll("[data-f]").forEach(b => b.addEventListener("click", () => chip.classList.toggle("on", savedOnly)));
+
+  fetch(`${API}/site/events`).then(r => r.json()).then(site => {
+    if (site.announcement) document.querySelector(".navbar").insertAdjacentHTML("afterend",
+      `<div class="ticker"><span>${esc(site.announcement)}</span></div>`);
+  }).catch(e => console.error(e));
+})();
+</script>
 </body>
 </html>
