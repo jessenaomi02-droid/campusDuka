@@ -832,5 +832,22 @@ body{background:linear-gradient(180deg,#eef2ff,#f8fafc 420px)}
 .slide .cta{background:#c6ff3d;color:#111;border:2px solid #111;box-shadow:4px 4px 0 #111;font-weight:800}
 .slide .pic img{transform:rotate(3deg);border:3px solid #111}
 </style>
+  <script>
+(function () {
+  let ids = [];
+  const base = buildSlider;
+  buildSlider = () => {
+    const full = allProducts;
+    const chosen = full.filter(p => ids.includes(p.id) && p.images.length && p.stockNum !== 0);
+    if (chosen.length) allProducts = chosen;
+    base();
+    allProducts = full;
+  };
+  fetch("https://campusduka-api.onrender.com/site/slides").then(r => r.json()).then(list => {
+    ids = Array.isArray(list) ? list : [];
+    if (ids.length && allProducts.length) { buildSlider(); evaluateActiveFilters(); }
+  }).catch(e => console.error(e));
+})();
+</script>
 </body>
 </html>
