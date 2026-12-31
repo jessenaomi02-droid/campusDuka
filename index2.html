@@ -1622,7 +1622,7 @@ body{background:linear-gradient(180deg,#f3e8ff,#fff1e6 40%,#f8fafc)}
   decorate();
 
   // Announcement and offer cards (the same ones you set for the Products page)
-  fetch(`${API}/site/products`).then(r => r.json()).then(site => {
+  fetch(`${API}/site/home`).then(r => r.json()).then(site => {
     if (site.announcement) document.querySelector(".navbar").insertAdjacentHTML("afterend",
       `<div class="ticker"><span>${esc(site.announcement)}</span></div>`);
     const offers = (site.offers || []).filter(o => o.on && o.title);
