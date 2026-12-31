@@ -2730,7 +2730,7 @@ app.delete("/delete-feedback/:id", async (req, res) => {
         ADD COLUMN IF NOT EXISTS mpesa_receipt VARCHAR(30),
         ADD COLUMN IF NOT EXISTS paid_at TIMESTAMP,
         ADD COLUMN IF NOT EXISTS receipt_token VARCHAR(40),
-        ADD COLUMN IF NOT EXISTS checkout_request_id TEXT,
+        ADD COLUMN IF NOT EXISTS checkout_request_id TEXT, 
         ADD COLUMN IF NOT EXISTS failure_reason TEXT,
         ADD COLUMN IF NOT EXISTS delivery_fee NUMERIC(10,2) DEFAULT 0`, "orders payment columns"],
     [`CREATE TABLE IF NOT EXISTS subscription_payments(
