@@ -3328,5 +3328,38 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
   };
 })();
 </script>
+    <script>
+(function () {
+  const css = "w-full border border-gray-300 rounded-lg p-2.5 bg-white text-sm";
+  document.getElementById("ads-manager").insertAdjacentHTML("beforeend", `
+    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 space-y-3">
+      <h3 class="font-bold text-gray-800">Send an event on WhatsApp</h3>
+      <select id="ev-pick" class="${css}"></select>
+      <input id="ev-phone" list="wa-customers" class="${css}" placeholder="Customer phone (leave empty to choose in WhatsApp)">
+      <button id="ev-send" class="btn btn-approve">Send on WhatsApp</button>
+    </div>`);
+  let events = [];
+  async function load() {
+    try {
+      const all = await (await fetch(`${API_BASE_URL}/products`)).json();
+      events = all.filter(p => p.category === "Events");
+      document.getElementById("ev-pick").innerHTML =
+        events.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
+    } catch (e) {}
+  }
+  load();
+  document.querySelector('[data-section="ads-manager"]').addEventListener("click", load);
+
+  document.getElementById("ev-send").onclick = () => {
+    const p = events.find(x => String(x.id) === document.getElementById("ev-pick").value);
+    if (!p) return alert("Choose an event first.");
+    const typed = document.getElementById("ev-phone").value.trim();
+    const number = typed ? phoneToIntl(typed) : "";
+    if (number === null) return alert("That phone number is not valid.");
+    const link = new URL("events.html?product=" + p.id, location.href).href;
+    window.open(`https://wa.me/${number}?text=${encodeURIComponent(`Hi! Join us for ${p.name}.\nBook here: ${link}`)}`, "_blank", "noopener");
+  };
+})();
+</script>
 </body>
 </html>
