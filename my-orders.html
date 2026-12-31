@@ -354,6 +354,33 @@
       .order-header { flex-direction: column; gap: 6px; }
       .tracker { padding: 20px 8px 22px; }
     }
+    /* ================= CAMPUS STYLE ================= */
+    body { background: linear-gradient(180deg,#f3e8ff,#fff1e6 40%,#f8fafc); }
+    .navbar { top: 8px; margin: 8px 10px 0; height: auto; min-height: 68px; padding: 6px 18px; background: #111; border: 2px solid #111; border-radius: 40px; box-shadow: 5px 5px 0 #7c3aed; }
+    .logo-img { height: 56px; background: #fff; padding: 4px 12px; border-radius: 16px; border: 2px solid #c6ff3d; }
+    .nav-link { border-radius: 30px; font-weight: 600; color: #fff; }
+    .nav-link:hover { background: #2a2a2a; color: #c6ff3d; }
+    .nav-link.active { background: #c6ff3d; color: #111; box-shadow: none; }
+    .top-cart { background: linear-gradient(90deg,#ff3d81,#ff7a18); color: #fff; }
+    .profile-banner { background: linear-gradient(120deg,#4c1dff,#b517ff 55%,#ff3d81); border: 3px solid #111; box-shadow: 7px 7px 0 #111; }
+    .profile-text p, .logout-btn { color: #fff; }
+    .page-title { font-weight: 800; text-transform: uppercase; }
+    .order-card, .no-orders { border: 2px solid #111; box-shadow: 6px 6px 0 #111; }
+    .tab { border: 2px solid #111; }
+    .tab.on { background: #c6ff3d; color: #111; border-color: #111; box-shadow: 3px 3px 0 #111; }
+    .tab.on .count { background: #111; color: #fff; }
+    .receipt-btn, .shop-btn, .no-orders .shop-btn { background: linear-gradient(90deg,#ff3d81,#ff7a18); color: #fff; border: 2px solid #111; box-shadow: 3px 3px 0 #111; font-weight: 700; }
+    .dock { display: none; }
+    @media(max-width: 768px) {
+      .navbar { margin: 6px 6px 0; padding: 6px 10px; min-height: 62px; }
+      .logo-img { height: 48px; }
+      .nav-links { display: none; }
+      .dock { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 1400; background: #facc15; justify-content: space-around; padding: 8px 0; }
+      .dock a { color: #111; font-weight: 700; font-size: 11px; text-decoration: none; display: flex; flex-direction: column; align-items: center; gap: 3px; position: relative; }
+      .dock i { font-size: 18px; }
+      .dock b { position: absolute; top: -6px; right: -10px; background: #e11d48; color: #fff; border-radius: 20px; min-width: 18px; text-align: center; font-size: 10px; }
+      body { padding-bottom: 64px; }
+    }
   </style>
 </head>
 <body>
@@ -365,8 +392,11 @@
   </a>
 
   <div class="nav-links">
-    <a class="nav-link" href="index2.html"><i class="fas fa-house"></i><span>Home</span></a>
+    <a class="nav-link" href="products.html"><i class="fas fa-store"></i><span>Products</span></a>
+    <a class="nav-link" href="food.html"><i class="fas fa-burger"></i><span>Fast Foods</span></a>
+    <a class="nav-link" href="events.html"><i class="fas fa-ticket"></i><span>Events</span></a>
     <a class="nav-link active" href="my-orders.html"><i class="fas fa-box"></i><span>My Orders</span></a>
+    <a class="nav-link top-cart" href="cart.html"><i class="fas fa-shopping-cart"></i><span>Cart</span> <b class="cart-num"></b></a>
   </div>
 
   <div class="nav-actions">
@@ -900,6 +930,25 @@ window.onload = () => {
     if(syncInterval) clearInterval(syncInterval);
     syncInterval = setInterval(loadOrders, 10000);
 };
+</script>
+
+<nav class="dock" aria-label="Quick links">
+  <a href="index2.html"><i class="fas fa-house"></i>Home</a>
+  <a href="products.html"><i class="fas fa-store"></i>Shop</a>
+  <a href="food.html"><i class="fas fa-burger"></i>Food</a>
+  <a href="events.html"><i class="fas fa-ticket"></i>Events</a>
+  <a href="cart.html"><i class="fas fa-shopping-cart"></i>Cart<b class="cart-num"></b></a>
+</nav>
+<script>
+function showCartNumber() {
+  let total = 0;
+  ["cart", "eventCart"].forEach(key => {
+    try { (JSON.parse(localStorage.getItem(key)) || []).forEach(i => total += i.quantity || 1); } catch (e) {}
+  });
+  document.querySelectorAll(".cart-num").forEach(el => { el.textContent = total || ""; el.hidden = !total; });
+}
+showCartNumber();
+window.addEventListener("pageshow", showCartNumber);
 </script>
 </body>
 </html>
