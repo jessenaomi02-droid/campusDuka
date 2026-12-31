@@ -2836,7 +2836,21 @@ app.put("/admin/site/products", async (req, res) => {
     } catch (err) { res.status(500).json({ success: false, error: err.message }); }
   });
 });
+app.get("/site/slides", async (req, res) => {
+  try {
+    const r = await db.query(`SELECT value FROM site_content WHERE key='slides'`);
+    res.json(r.rows[0] ? r.rows[0].value : []);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
 
+app.put("/admin/site/slides", async (req, res) => {
+  try {
+    await db.query(
+      `INSERT INTO site_content(key, value) VALUES('slides', $1::jsonb)
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [JSON.stringify(req.body.ids || [])]);
+    res.json({ success: true });
+  } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+});
 const PORT = process.env.PORT || 3000;
 /* Ensure sellers table has Google/plan columns on startup. Harmless if they already exist. */
 db.query(`
