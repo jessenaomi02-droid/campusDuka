@@ -1635,5 +1635,37 @@ body{background:linear-gradient(180deg,#f3e8ff,#fff1e6 40%,#f8fafc)}
   }).catch(e => console.error(e));
 })();
 </script>
+  <style>
+/* Smaller ad and slideshow on laptops */
+@media(min-width:900px){
+  .ad-show,.cx-show{max-width:900px;height:240px;min-height:0;aspect-ratio:auto}
+  .ad-slide img{object-fit:contain;background:#111}
+}
+/* Logo on a white plate so it stands out */
+.logo-img{height:52px;background:#fff;mix-blend-mode:normal;padding:4px 10px;border-radius:16px;border:2px solid #c6ff3d}
+/* Fewer items in the navbar */
+.nav-links li:has(a[href="index2.html"]),.nav-links li:has(a[href="contact.html"]){display:none}
+@media(max-width:700px){
+  .menu-icon,.navbar .cart-link,.navbar .seller-login-btn{display:none!important}
+  .logo-img{height:46px}
+  .dock a[href="cart.html"]{position:relative}
+  .dock b{position:absolute;top:-6px;right:-10px;background:#e11d48;color:#fff;border-radius:20px;min-width:18px;font-size:10px;text-align:center}
+}
+</style>
+<script>
+(function () {
+  // Show the cart number on the bottom bar
+  const source = document.getElementById("cart-count");
+  const link = document.querySelector('.dock a[href="cart.html"]');
+  const badge = document.createElement("b");
+  link.appendChild(badge);
+  const update = () => {
+    badge.textContent = source.textContent;
+    badge.hidden = source.textContent === "0";
+  };
+  new MutationObserver(update).observe(source, { childList: true, characterData: true, subtree: true });
+  update();
+})();
+</script>
 </body>
 </html>
