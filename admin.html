@@ -2998,5 +2998,74 @@ header.sticky{padding-top:max(.75rem,env(safe-area-inset-top))}
   };
 })();
 </script>
+    <script>
+(function () {
+  const css = "w-full border border-gray-300 rounded-lg p-2 text-sm";
+  document.getElementById("ads-manager").insertAdjacentHTML("beforeend", `
+    <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 space-y-3">
+      <h3 class="font-bold text-gray-800">Products page: announcement and offer cards</h3>
+      <input id="site-note" class="${css}" placeholder="Moving announcement (leave empty to hide)">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${[0, 1, 2, 3].map(i => `
+        <div class="offer-slot border rounded-lg p-3 space-y-2">
+          <input data-f="title" class="${css}" placeholder="Offer ${i + 1} title">
+          <input data-f="text" class="${css}" placeholder="Discount or short text">
+          <input data-f="link" class="${css}" placeholder="Link, e.g. products.html?category=Electronics">
+          <input type="file" accept="image/*" class="${css}">
+          <input type="hidden" data-f="image">
+          <label class="text-sm"><input type="checkbox"> Show this card</label>
+        </div>`).join("")}
+      </div>
+      <button id="site-save" class="btn btn-send">Save products page</button>
+    </div>`);
+  const slots = [...document.querySelectorAll(".offer-slot")];
+  const save = document.getElementById("site-save");
+
+  async function load() {
+    save.disabled = true;
+    try {
+      const res = await fetch(`${API_BASE_URL}/site/products`);
+      if (!res.ok) throw new Error();
+      const site = await res.json();
+      document.getElementById("site-note").value = site.announcement || "";
+      slots.forEach((slot, i) => {
+        const o = (site.offers || [])[i] || {};
+        slot.querySelectorAll("[data-f]").forEach(x => x.value = o[x.dataset.f] || "");
+        slot.querySelector('[type="checkbox"]').checked = !!o.on;
+      });
+      save.disabled = false;
+    } catch (e) { setTimeout(load, 8000); }
+  }
+  load();
+
+  save.onclick = async () => {
+    save.disabled = true;
+    try {
+      const offers = [];
+      for (const slot of slots) {
+        const file = slot.querySelector('[type="file"]');
+        if (file.files[0]) {
+          const data = new FormData();
+          data.append("image", file.files[0]);
+          const up = await (await fetch(`${API_BASE_URL}/upload-image`, { method: "POST", body: data })).json();
+          if (!up.success) throw new Error("A picture could not be uploaded.");
+          slot.querySelector('[data-f="image"]').value = up.url;
+          file.value = "";
+        }
+        const o = { on: slot.querySelector('[type="checkbox"]').checked };
+        slot.querySelectorAll("[data-f]").forEach(x => o[x.dataset.f] = x.value.trim());
+        offers.push(o);
+      }
+      const res = await fetch(`${API_BASE_URL}/admin/site/products`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ announcement: document.getElementById("site-note").value.trim(), offers })
+      });
+      if (!res.ok) throw new Error("Could not save.");
+      alert("Saved.");
+    } catch (e) { alert(e.message); }
+    save.disabled = false;
+  };
+})();
+</script>
 </body>
 </html>
