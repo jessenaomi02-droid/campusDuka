@@ -2820,7 +2820,7 @@ app.put("/admin/site/products", async (req, res) => {
     res.json({ success: true });
   } catch (err) { res.status(500).json({ success: false, error: err.message }); }
 });
-["food", "events"].forEach(page => {
+["food", "events", "home"].forEach(page => {
   app.get(`/site/${page}`, async (req, res) => {
     try {
       const r = await db.query(`SELECT value FROM site_content WHERE key=$1`, [page]);
