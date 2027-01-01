@@ -968,5 +968,50 @@
       }
     });
   </script>
+  <style>
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap');
+*{font-family:'Poppins',sans-serif}
+.fa-solid,.fas{font-family:"Font Awesome 6 Free"}
+.fa-regular,.far{font-family:"Font Awesome 6 Free"}
+body{background:linear-gradient(180deg,#f3e8ff,#fff1e6 40%,#f8fafc)}
+.navbar{top:8px;margin:8px 10px 0;padding:8px 18px;gap:12px;background:#111;border:2px solid #111;border-radius:40px;box-shadow:5px 5px 0 #7c3aed}
+.logo-img{height:56px;background:#fff;padding:4px 12px;border-radius:16px;border:2px solid #c6ff3d}
+.top-links{display:flex;gap:6px;flex-wrap:wrap}
+.top-links a{color:#fff;text-decoration:none;font-weight:600;font-size:14px;padding:8px 14px;border-radius:30px}
+.top-links a:hover{background:#c6ff3d;color:#111}
+.card{border:2px solid #111;box-shadow:7px 7px 0 #111}
+.card-title{color:#111;text-transform:uppercase;font-weight:800}
+.card-title i,.input-wrapper i,.item-price,.sheet-row.grand-total span:last-child{color:#7c3aed}
+input,textarea{border:2px solid #111}
+.summary-item{background:#fff;border:2px solid #111}
+.pay-btn,.confirm-till-btn{background:linear-gradient(90deg,#ff3d81,#ff7a18);border:2px solid #111;border-radius:30px;box-shadow:4px 4px 0 #111;font-weight:800}
+.pay-btn:hover,.confirm-till-btn:hover{background:linear-gradient(90deg,#ff7a18,#ff3d81)}
+.copy-btn{background:#111}
+.dock{display:none}
+@media(max-width:768px){
+  .navbar{margin:6px 6px 0;justify-content:center}
+  .top-links{display:none}
+  .logo-img{height:48px}
+  .card{padding:20px}
+  .dock{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:1400;background:#facc15;justify-content:space-around;padding:8px 0}
+  .dock a{color:#111;text-decoration:none;font-weight:700;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:3px}
+  .dock i{font-size:18px}
+  body{padding-bottom:64px}
+}
+</style>
+
+<nav class="dock" aria-label="Quick links">
+  <a href="index2.html"><i class="fas fa-house"></i>Home</a>
+  <a href="products.html"><i class="fas fa-store"></i>Shop</a>
+  <a href="food.html"><i class="fas fa-burger"></i>Food</a>
+  <a href="my-orders.html"><i class="fas fa-box"></i>Orders</a>
+  <a href="cart.html"><i class="fas fa-shopping-cart"></i>Cart</a>
+</nav>
+
+<script>
+document.querySelector(".navbar").insertAdjacentHTML("beforeend", `<div class="top-links">
+  <a href="products.html">Products</a><a href="food.html">Fast Foods</a><a href="events.html">Events</a>
+  <a href="my-orders.html">My Orders</a><a href="cart.html">Cart</a></div>`);
+</script>
 </body>
 </html>
