@@ -117,6 +117,39 @@ footer{background:var(--color-charcoal);color:#fff;text-align:center;padding:24p
   .page-head h1{font-size:23px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ================= CAMPUS STYLE ================= */
+body{background:linear-gradient(180deg,#f3e8ff,#fff1e6 40%,#f8fafc)}
+.navbar{top:8px;margin:8px 10px 0;height:auto;min-height:68px;padding:6px 18px;background:#111;border:2px solid #111;border-radius:40px;box-shadow:5px 5px 0 #7c3aed}
+.logo-img{height:56px;background:#fff;padding:4px 12px;border-radius:16px;border:2px solid #c6ff3d}
+.nav-links a{border-radius:30px;font-weight:600}
+.nav-links a:hover{background:#2a2a2a;color:#c6ff3d}
+.cart-link{background:linear-gradient(90deg,#ff3d81,#ff7a18)}
+.page-head h1{color:#111;text-transform:uppercase}
+.page-head h1 i{color:#7c3aed}
+.clear-btn{border:2px solid #111;background:#fff;color:#111}
+.item,.summary,.empty{border:2px solid #111;box-shadow:6px 6px 0 #111}
+.item:hover{box-shadow:6px 6px 0 #7c3aed}
+.section-title{color:#111}
+.line-total,.sum-total span:last-child{color:#7c3aed}
+.qty{border:2px solid #111;border-radius:30px}
+.checkout-btn,.empty-links a{background:linear-gradient(90deg,#ff3d81,#ff7a18);border:2px solid #111;border-radius:30px;box-shadow:3px 3px 0 #111;font-weight:800}
+.checkout-btn:hover,.empty-links a:hover{background:linear-gradient(90deg,#ff7a18,#ff3d81)}
+.empty-links a.alt{background:#c6ff3d;color:#111;border:2px solid #111}
+.continue{color:#7c3aed}
+footer{background:linear-gradient(120deg,#1b0a4d,#4c1dff)}
+.dock{display:none}
+@media(max-width:900px){.summary{position:static}}
+@media(max-width:768px){
+  .navbar{margin:6px 6px 0;padding:6px 10px;min-height:62px;justify-content:center}
+  .logo-img{height:48px}
+  .menu-icon,.navbar .cart-link,.nav-links,.nav-links.active{display:none}
+  .dock{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:1400;background:#facc15;justify-content:space-around;padding:8px 0}
+  .dock a{color:#111;font-weight:700;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:3px;position:relative}
+  .dock i{font-size:18px}
+  .dock b{position:absolute;top:-6px;right:-10px;background:#e11d48;color:#fff;border-radius:20px;min-width:18px;text-align:center;font-size:10px}
+  body{padding-bottom:62px}
+}
 </style>
 </head>
 
@@ -138,10 +171,10 @@ footer{background:var(--color-charcoal);color:#fff;text-align:center;padding:24p
   </a>
 
   <ul class="nav-links" id="navLinks">
-    <li><a href="index2.html">Home</a></li>
     <li><a href="products.html">Products</a></li>
     <li><a href="food.html">Fast Foods</a></li>
     <li><a href="events.html">Events</a></li>
+    <li><a href="my-orders.html">My Orders</a></li>
     <li><a href="contact.html">Contact</a></li>
   </ul>
 
@@ -162,6 +195,15 @@ footer{background:var(--color-charcoal);color:#fff;text-align:center;padding:24p
 </main>
 
 <footer>&copy; 2026 CampusDuka • All Rights Reserved</footer>
+
+<nav class="dock" aria-label="Quick links">
+  <a href="index2.html"><i class="fas fa-house"></i>Home</a>
+  <a href="products.html"><i class="fas fa-store"></i>Shop</a>
+  <a href="food.html"><i class="fas fa-burger"></i>Food</a>
+  <a href="events.html"><i class="fas fa-ticket"></i>Events</a>
+  <a href="my-orders.html"><i class="fas fa-box"></i>Orders</a>
+  <a href="cart.html"><i class="fas fa-shopping-cart"></i>Cart<b id="dock-count" hidden></b></a>
+</nav>
 
 <script>
 const PLACEHOLDER = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="#f1f5f9"/><text x="50%" y="53%" font-family="Arial" font-size="14" fill="#94a3b8" text-anchor="middle">No image</text></svg>');
@@ -287,6 +329,8 @@ function render(){
   const count = productCount + ticketCount;
 
   document.getElementById("nav-count").innerText = count;
+  document.getElementById("dock-count").textContent = count;
+  document.getElementById("dock-count").hidden = !count;
   document.getElementById("headCount").textContent = count ? `${count} item${count === 1 ? "" : "s"}` : "";
   document.getElementById("clearBtn").style.display = count ? "" : "none";
 
