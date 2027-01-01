@@ -1648,7 +1648,7 @@ function logout() {
 
   /* ---------- Sales and earnings: paid orders only ---------- */
   async function paidSales() {
-    const orders = await getList("/orders");
+       const orders = await getList(`/seller-orders/${seller.id}`);
     if (!orders) return null;
     const free = !getUploadInfo(seller).isCommission;
     return orders
@@ -1820,5 +1820,42 @@ function logout() {
   setInterval(() => { loadAdminMessages(); loadHistory(); }, 10000);
 })();
   </script>
+  <style>
+body{background:linear-gradient(180deg,#f3e8ff,#fff1e6 500px,#f8fafc)}
+.header{margin:8px 10px 0;padding:12px 24px;background:#111;border:2px solid #111;border-radius:32px;box-shadow:5px 5px 0 #7c3aed}
+.logo-img{height:64px;max-width:200px;border:2px solid #c6ff3d;border-radius:16px;padding:4px 10px}
+.header h1 span{color:#c6ff3d}
+.upload-btn{background:linear-gradient(90deg,#ff3d81,#ff7a18);border:2px solid #111;border-radius:30px;box-shadow:3px 3px 0 #111;font-weight:800}
+.upload-btn:hover{background:linear-gradient(90deg,#ff7a18,#ff3d81)}
+.logout-btn{border-radius:30px}
+.tabs-bar{margin:14px 10px 0;top:6px;padding:8px;gap:6px;border:2px solid #111;border-radius:30px;box-shadow:4px 4px 0 #111}
+.tab-btn{border:0;border-radius:30px;padding:10px 16px}
+.tab-btn.active{background:#c6ff3d;color:#111}
+.card-box,.subscription-card,.purchased-section,.feature-history-section,.product,.empty{border:2px solid #111;box-shadow:6px 6px 0 #111}
+.payout-notice-banner{background:linear-gradient(120deg,#4c1dff,#b517ff 55%,#ff3d81);color:#fff;border:2px solid #111;box-shadow:5px 5px 0 #111}
+.payout-notice-banner i{color:#fff}
+.price{color:#7c3aed}
+.progress-bar{background:linear-gradient(90deg,#7c3aed,#ff3d81)}
+.form-btn,.boost-submit-btn{background:#111;border-radius:30px}
+.form-control{border:2px solid #111;border-radius:16px}
+.dock{display:none}
+@media(max-width:768px){
+  .header{margin:6px;align-items:center;text-align:center}
+  .brand{flex-direction:column}
+  .header h1{font-size:20px}
+  .dock{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:90;background:#facc15;justify-content:space-around;padding:6px 0}
+  .dock button{background:none;color:#111;padding:2px 4px;flex-direction:column;gap:3px;font-size:11px;font-weight:700}
+  .dock i{font-size:18px}
+  body{padding-bottom:64px}
+}
+</style>
+
+<nav class="dock" aria-label="Seller shortcuts">
+  <button onclick="location.href='index2.html'"><i class="fas fa-house"></i>Home</button>
+  <button onclick="showTab('products')"><i class="fas fa-box"></i>Products</button>
+  <button onclick="goToUpload()"><i class="fas fa-circle-plus"></i>Upload</button>
+  <button onclick="showTab('sales')"><i class="fas fa-shopping-bag"></i>Sales</button>
+  <button onclick="showTab('plan')"><i class="fas fa-award"></i>Plan</button>
+</nav>
 </body>
 </html>
